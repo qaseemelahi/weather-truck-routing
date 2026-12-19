@@ -11,11 +11,21 @@ export function RouteCards({ plan, selectedId, onSelect }: Props) {
   return (
     <section aria-label="Routes" className="flex flex-col gap-2">
       <h2 className="text-sm font-semibold">Routes, safest first</h2>
-      {plan.warnings.map((warning) => (
-        <p key={warning} className="rounded-ui bg-warn-soft px-3 py-2 text-sm text-warn">
-          {warning}
-        </p>
-      ))}
+      {plan.warnings.map((warning) =>
+        warning.code === 'no_travel' ? (
+          <p
+            key={warning.code}
+            role="alert"
+            className="rounded-ui border border-danger/30 bg-danger-soft px-3 py-2 text-sm font-medium text-danger"
+          >
+            {warning.message}
+          </p>
+        ) : (
+          <p key={warning.code} className="rounded-ui bg-warn-soft px-3 py-2 text-sm text-warn">
+            {warning.message}
+          </p>
+        ),
+      )}
       {plan.routes.map((route) => (
         <RouteCard
           key={route.id}

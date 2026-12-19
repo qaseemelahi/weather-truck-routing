@@ -1,24 +1,33 @@
 import { LngLatBounds, type GeoJSONSource, type Map } from 'maplibre-gl'
-import type { Checkpoint, Route } from '../../api/types'
+import type { Route } from '../../api/types'
+import { cutLine } from '../../lib/cutLine'
 import { LEVEL_COLOR } from '../../lib/risk'
 
 const ROUTES = 'routes'
+const STRETCHES = 'route-stretches'
 const STOPS = 'stops'
+const TRUCK = 'truck'
 const CHECKPOINTS = 'checkpoints'
+const OTHER_CHECKPOINTS = 'other-checkpoints'
+export const CHECKPOINT_LAYERS = [CHECKPOINTS, OTHER_CHECKPOINTS]
 export const ROUTE_LINES = 'route-lines'
+const OTHER_STRETCHES = 'other-route-stretches'
 const SELECTED_CASING = 'selected-route-casing'
-const SELECTED_LINE = 'selected-route-line'
-const SELECTED_LAYERS = [SELECTED_CASING, SELECTED_LINE]
+const SELECTED_STRETCHES = 'selected-route-stretches'
 
-const ACCENT = '#0f5132'
-const OTHER_ROUTE = '#7b8a83'
-const EMPTY: Parameters<GeoJSONSource['setData']>[0] = { type: 'FeatureCollection', features: [] }
+const INK = '#16201b'
+const EMPTY: Parameters<GeoJSONSource['setData']>[0] = {
+  type: 'FeatureCollection',
+  features: [],
+}
 const NO_ROUTE = ''
 
 export function addRouteLayers(map: Map) {
   map.addSource(ROUTES, { type: 'geojson', data: EMPTY })
+  map.addSource(STRETCHES, { type: 'geojson', data: EMPTY })
   map.addSource(STOPS, { type: 'geojson', data: EMPTY })
   map.addSource(CHECKPOINTS, { type: 'geojson', data: EMPTY })
+  map.addSource(TRUCK, { type: 'geojson', data: EMPTY })
 
   const round = { 'line-join': 'round', 'line-cap': 'round' } as const
   map.addLayer({
@@ -26,31 +35,52 @@ export function addRouteLayers(map: Map) {
     type: 'line',
     source: ROUTES,
     layout: round,
-    paint: { 'line-color': OTHER_ROUTE, 'line-width': 4, 'line-opacity': 0.7 },
+    // A dark edge keeps the yellow of a Moderate stretch readable on the pale map.
+    paint: { 'line-color': INK, 'line-width': 5, 'line-opacity': 0.6 },
+  })
+  map.addLayer({
+    id: OTHER_STRETCHES,
+    type: 'line',
+    source: STRETCHES,
+    layout: round,
+    paint: { 'line-color': ['get', 'color'], 'line-width': 3 },
+  })
+  map.addLayer({
+    id: OTHER_CHECKPOINTS,
+    type: 'circle',
+    source: CHECKPOINTS,
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 2, 8, 3.5],
+      'circle-color': ['get', 'color'],
+      'circle-opacity': 0.8,
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 1,
+      'circle-stroke-opacity': 0.8,
+    },
   })
   map.addLayer({
     id: SELECTED_CASING,
     type: 'line',
     source: ROUTES,
     layout: round,
-    paint: { 'line-color': '#ffffff', 'line-width': 9 },
+    paint: { 'line-color': INK, 'line-width': 9 },
   })
   map.addLayer({
-    id: SELECTED_LINE,
+    id: SELECTED_STRETCHES,
     type: 'line',
-    source: ROUTES,
+    source: STRETCHES,
     layout: round,
-    paint: { 'line-color': ACCENT, 'line-width': 5 },
+    paint: { 'line-color': ['get', 'color'], 'line-width': 6 },
   })
   map.addLayer({
     id: 'stops',
     type: 'circle',
     source: STOPS,
     paint: {
-      'circle-radius': 6,
+      'circle-radius': 7,
       'circle-color': '#ffffff',
-      'circle-stroke-color': ACCENT,
-      'circle-stroke-width': 3,
+      'circle-stroke-color': INK,
+      'circle-stroke-width': 2.5,
     },
   })
   map.addLayer({
@@ -58,13 +88,30 @@ export function addRouteLayers(map: Map) {
     type: 'circle',
     source: CHECKPOINTS,
     paint: {
-      'circle-radius': 5,
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 3, 8, 5.5],
       'circle-color': ['get', 'color'],
       'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': 1.5,
+      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 4, 1, 8, 1.5],
+    },
+  })
+  map.addLayer({
+    id: TRUCK,
+    type: 'circle',
+    source: TRUCK,
+    paint: {
+      'circle-radius': 6,
+      'circle-color': INK,
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 3,
     },
   })
   selectRoute(map, NO_ROUTE)
+}
+
+export function showTruck(map: Map, position: [number, number] | undefined) {
+  source(map, TRUCK).setData(
+    position === undefined ? EMPTY : { type: 'Point', coordinates: position },
+  )
 }
 
 export function showRoutes(map: Map, routes: Route[], animate: boolean) {
@@ -75,6 +122,35 @@ export function showRoutes(map: Map, routes: Route[], animate: boolean) {
       properties: { id: route.id },
       geometry: { type: 'LineString', coordinates: route.geometry },
     })),
+  })
+  source(map, STRETCHES).setData({
+    type: 'FeatureCollection',
+    features: routes.flatMap((route) =>
+      cutLine(route.geometry, route.segments, route.distance_mi).flatMap((coordinates, index) =>
+        coordinates.length < 2
+          ? []
+          : {
+              type: 'Feature' as const,
+              properties: { id: route.id, color: LEVEL_COLOR[route.segments[index].level] },
+              geometry: { type: 'LineString' as const, coordinates },
+            },
+      ),
+    ),
+  })
+
+  source(map, CHECKPOINTS).setData({
+    type: 'FeatureCollection',
+    features: routes.flatMap((route) =>
+      route.checkpoints.map((checkpoint) => ({
+        type: 'Feature' as const,
+        properties: {
+          id: route.id,
+          index: checkpoint.index,
+          color: LEVEL_COLOR[checkpoint.level],
+        },
+        geometry: { type: 'Point' as const, coordinates: [checkpoint.lon, checkpoint.lat] },
+      })),
+    ),
   })
 
   const first = routes.at(0)
@@ -94,24 +170,18 @@ export function showRoutes(map: Map, routes: Route[], animate: boolean) {
 
   const bounds = new LngLatBounds()
   for (const route of routes) for (const point of route.geometry) bounds.extend(point)
-  map.fitBounds(bounds, { padding: 56, animate })
+  map.fitBounds(bounds, { padding: FIT_PADDING, animate })
 }
 
-export function showCheckpoints(map: Map, checkpoints: Checkpoint[]) {
-  source(map, CHECKPOINTS).setData({
-    type: 'FeatureCollection',
-    features: checkpoints.map((checkpoint) => ({
-      type: 'Feature',
-      properties: { color: LEVEL_COLOR[checkpoint.level] },
-      geometry: { type: 'Point', coordinates: [checkpoint.lon, checkpoint.lat] },
-    })),
-  })
-}
+// Room for the forecast panel that lies over the bottom of the map.
+const FIT_PADDING = { top: 48, right: 48, bottom: 132, left: 48 }
 
 export function selectRoute(map: Map, routeId: string | undefined) {
-  for (const layer of SELECTED_LAYERS) {
-    map.setFilter(layer, ['==', ['get', 'id'], routeId ?? NO_ROUTE])
-  }
+  const id = routeId ?? NO_ROUTE
+  for (const layer of [OTHER_STRETCHES, OTHER_CHECKPOINTS])
+    map.setFilter(layer, ['!=', ['get', 'id'], id])
+  for (const layer of [SELECTED_CASING, SELECTED_STRETCHES, CHECKPOINTS])
+    map.setFilter(layer, ['==', ['get', 'id'], id])
 }
 
 function source(map: Map, id: string): GeoJSONSource {

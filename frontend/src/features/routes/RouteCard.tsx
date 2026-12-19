@@ -1,9 +1,8 @@
 import type { Route } from '../../api/types'
+import { LevelChip } from '../../components/LevelChip'
+import { formatTenths, formatWhole } from '../../lib/format'
+import { LEVEL_COLOR } from '../../lib/risk'
 import { formatArrival, formatDuration } from '../../lib/time'
-import { LevelChip } from './LevelChip'
-
-const miles = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
-const riskMiles = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
 
 type Props = {
   route: Route
@@ -26,27 +25,38 @@ export function RouteCard({ route, selected, recommendedBecause, onSelect }: Pro
         <Badge route={route} recommended={recommendedBecause !== null} />
       </span>
       <span className="mt-1 block text-sm tabular-nums">
-        {miles.format(route.distance_mi)} mi · {formatDuration(route.duration_s)} driving
+        {formatWhole(route.distance_mi)} mi · {formatDuration(route.duration_s)} driving
       </span>
       <span className="block text-sm text-muted">Arrives {formatArrival(route.arrive_at)}</span>
+      <span aria-hidden="true" className="mt-2 flex h-2 overflow-hidden rounded-full">
+        {route.segments.map((segment) => (
+          <span
+            key={segment.from_mi}
+            style={{
+              flexGrow: segment.to_mi - segment.from_mi,
+              backgroundColor: LEVEL_COLOR[segment.level],
+            }}
+          />
+        ))}
+      </span>
       <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm tabular-nums">
         <span className="flex items-center gap-1.5">
           Worst <LevelChip level={route.worst_level} />
         </span>
-        <span>Severe {riskMiles.format(byLevel.severe)} mi</span>
-        <span>High {riskMiles.format(byLevel.high)} mi</span>
+        <span>Severe {formatTenths(byLevel.severe)} mi</span>
+        <span>High {formatTenths(byLevel.high)} mi</span>
         {route.avg_risk !== null ? (
           <span>Average risk {route.avg_risk.toFixed(2)} of 4</span>
         ) : null}
       </span>
       {byLevel.no_travel > 0 ? (
         <span className="mt-1 block text-sm text-danger">
-          {riskMiles.format(byLevel.no_travel)} mi in No travel conditions
+          {formatTenths(byLevel.no_travel)} mi in No travel conditions
         </span>
       ) : null}
       {byLevel.unknown > 0 ? (
         <span className="mt-1 block text-sm text-muted">
-          No forecast for {riskMiles.format(byLevel.unknown)} mi
+          No forecast for {formatTenths(byLevel.unknown)} mi
         </span>
       ) : null}
       {recommendedBecause !== null ? (
