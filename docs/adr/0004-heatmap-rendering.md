@@ -2,7 +2,7 @@
 
 ## Context
 
-The map shows the weather near the routes for each of the 48 hours after departure, and a slider moves through those hours. Dragging the slider has to stay smooth, the plan response has to stay small, and Open-Meteo allows about 600 places a minute.
+The map shows the weather near the routes for each of the 48 hours after departure, and a slider moves through those hours. Dragging the slider has to stay smooth, the plan response has to stay small, and Open-Meteo counts every place asked for against its limits (ADR 5).
 
 Two things shaped the design. On a calm day almost every place is Low, so a map coloured by level alone is one flat colour. And the same six colours already mean a level on the route lines, the checkpoint dots, the cards and the key, so the heatmap must not invent in-between colours that read as another level.
 
@@ -36,4 +36,4 @@ Drawing
 - Over a few miles the weather hardly differs, so a trip across town shows an almost even tint that changes with the hour.
 - The colour at a checkpoint and the checkpoint's own level can differ, because the heatmap shows the clock hour everywhere and the checkpoint shows the weather when the truck gets there.
 - The corridor can lie over open water, where no route runs.
-- The grid adds up to 200 places to the weather request. See ADR 3 for what that does to the rate limit.
+- The grid adds up to 200 places to the weather request. See ADR 5 for what that does to the rate limit.
