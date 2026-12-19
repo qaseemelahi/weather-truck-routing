@@ -23,7 +23,7 @@ def test_bytes_run_cell_by_cell_within_each_hour():
 
     risk = risk_bytes(heatmap_body(GRID, forecasts, ONE_PM, load_lb=0))
 
-    assert list(risk[:4]) == [10, 125, 35, 200]
+    assert list(risk[:4]) == [10, 125, 35, 249]
 
 
 def test_hours_the_forecast_does_not_cover_are_unknown_not_calm():
@@ -60,7 +60,7 @@ def test_load_rule_shows_in_the_heat():
     light = risk_bytes(heatmap_body(GRID, forecasts, ONE_PM, load_lb=30_000))
     heavy = risk_bytes(heatmap_body(GRID, forecasts, ONE_PM, load_lb=30_001))
 
-    assert (light[0], heavy[0]) == (175, 200)
+    assert (light[0], heavy[0]) == (175, 249)
 
 
 def test_cells_are_sent_as_longitude_then_latitude():

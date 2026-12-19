@@ -91,3 +91,57 @@ test('a gap in the grid is left empty', () => {
 
   expect(painted([150, 150], farApart)(-89.0).alpha).toBe(0)
 })
+
+const RED = [0xc9, 0x2a, 0x2a]
+const PURPLE = [0x6a, 0x1b, 0x9a]
+const THREE_BY_THREE: [number, number][] = [-89.5, -88.5, -87.5].flatMap((lon) =>
+  [40.5, 41.5, 42.5].map((lat): [number, number] => [lon, lat]),
+)
+const grid = buildSurface(THREE_BY_THREE, 1)
+
+function paintedNearCentre(centre: number, lonShift: number, latShift: number) {
+  const risks = THREE_BY_THREE.map(([lon, lat]) => (lon === -88.5 && lat === 41.5 ? centre : 0))
+  const pixels = new Uint8ClampedArray(grid.width * grid.height * 4)
+  paintHour(grid, Uint8Array.from(risks), pixels)
+  const mercator = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))
+  const x = Math.floor(((-88.5 + lonShift - grid.west) / (grid.east - grid.west)) * grid.width)
+  const share =
+    (mercator(grid.north) - mercator(41.5 + latShift)) /
+    (mercator(grid.north) - mercator(grid.south))
+  const at = (Math.floor(share * grid.height) * grid.width + x) * 4
+  return { color: [...pixels.subarray(at, at + 3)], alpha: pixels[at + 3] / 255 }
+}
+
+const AROUND_THE_CENTRE: [number, number][] = [
+  [0, 0],
+  [0.15, 0],
+  [-0.15, 0],
+  [0, 0.15],
+  [0, -0.15],
+]
+
+test('a lone cell raised by a load rule shows its own level around its centre', () => {
+  const severeByLoad = 199
+
+  for (const [lon, lat] of AROUND_THE_CENTRE) {
+    expect(paintedNearCentre(severeByLoad, lon, lat).color).toEqual(RED)
+  }
+})
+
+test('a lone No Travel cell shows its own level around its centre', () => {
+  const noTravel = 249
+
+  for (const [lon, lat] of AROUND_THE_CENTRE) {
+    expect(paintedNearCentre(noTravel, lon, lat).color).toEqual(PURPLE)
+  }
+})
+
+test('the top of a level is as solid as that level gets, never more', () => {
+  const severe = paintedNearCentre(199, 0, 0).alpha
+  const noTravel = paintedNearCentre(249, 0, 0).alpha
+
+  expect(severe).toBeGreaterThan(LEVEL_ALPHA[3])
+  expect(severe).toBeLessThanOrEqual(LEVEL_ALPHA[4] + 0.01)
+  expect(noTravel).toBeGreaterThanOrEqual(LEVEL_ALPHA[4] - 0.01)
+  expect(noTravel).toBeLessThanOrEqual(LEVEL_ALPHA[5] + 0.01)
+})
