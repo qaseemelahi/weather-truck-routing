@@ -114,7 +114,7 @@ export function showTruck(map: Map, position: [number, number] | undefined) {
   )
 }
 
-export function showRoutes(map: Map, routes: Route[], animate: boolean) {
+export function showRoutes(map: Map, routes: Route[]) {
   source(map, ROUTES).setData({
     type: 'FeatureCollection',
     features: routes.map((route) => ({
@@ -167,14 +167,25 @@ export function showRoutes(map: Map, routes: Route[], animate: boolean) {
       geometry: { type: 'Point', coordinates },
     })),
   })
-
-  const bounds = new LngLatBounds()
-  for (const route of routes) for (const point of route.geometry) bounds.extend(point)
-  map.fitBounds(bounds, { padding: FIT_PADDING, animate })
 }
 
-// Room for the forecast panel that lies over the bottom of the map.
-const FIT_PADDING = { top: 48, right: 48, bottom: 132, left: 48 }
+// Room for the credits at the top and the forecast panel that lies over the bottom.
+const FIT_PADDING = { top: 56, right: 40, bottom: 160, left: 40 }
+// Padding taller than the map would leave no room to fit anything into.
+const MOST_PADDED = { top: 0.15, bottom: 0.4 }
+
+export function fitRoutes(map: Map, routes: Route[], animate: boolean) {
+  if (routes.length === 0) return
+  const bounds = new LngLatBounds()
+  for (const route of routes) for (const point of route.geometry) bounds.extend(point)
+  const height = map.getContainer().clientHeight
+  const padding = {
+    ...FIT_PADDING,
+    top: Math.min(FIT_PADDING.top, height * MOST_PADDED.top),
+    bottom: Math.min(FIT_PADDING.bottom, height * MOST_PADDED.bottom),
+  }
+  map.fitBounds(bounds, { padding, animate })
+}
 
 export function selectRoute(map: Map, routeId: string | undefined) {
   const id = routeId ?? NO_ROUTE

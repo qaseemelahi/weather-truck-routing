@@ -1,6 +1,7 @@
 import type { CanvasSource, Map } from 'maplibre-gl'
 import type { Heatmap } from '../../api/types'
 import { buildSurface, paintHour, risksAtHour } from '../../lib/heatmap'
+import { ROUTE_LINES } from './routeLayers'
 
 const HEATMAP = 'heatmap'
 
@@ -28,7 +29,8 @@ export function showHeatmap(map: Map, heatmap: Heatmap | undefined): (hour: numb
       [west, south],
     ],
   })
-  // Below the place names, so the map can still be read through the colours.
+  // Below the place names, so the map can still be read through the colours, and below the
+  // routes on the plain map that has no names.
   const firstLabels = map.getStyle().layers.find((layer) => layer.type === 'symbol')
   map.addLayer(
     {
@@ -37,7 +39,7 @@ export function showHeatmap(map: Map, heatmap: Heatmap | undefined): (hour: numb
       source: HEATMAP,
       paint: { 'raster-resampling': 'linear', 'raster-fade-duration': 0 },
     },
-    firstLabels?.id,
+    firstLabels?.id ?? ROUTE_LINES,
   )
 
   return (hour) => {

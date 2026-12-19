@@ -6,9 +6,9 @@ import { CHECKPOINT_LAYERS, ROUTE_LINES } from './routeLayers'
 const REACH_PX = 6
 
 type Stop = { route: Route; checkpoint: Checkpoint }
-type Hover = { route: Route; at: [number, number] }
+type Hover = { route: Route; at: [number, number]; follows: boolean }
 
-/** What the pointer has opened on the map: a clicked checkpoint, or the route under it. */
+/** What the pointer has opened on the map: a clicked checkpoint, or the route under it or tapped. */
 export function useMapPointer(
   map: Map | null,
   routes: Route[],
@@ -21,7 +21,7 @@ export function useMapPointer(
   const [seenSelectedId, setSeenSelectedId] = useState(selectedId)
   if (seenSelectedId !== selectedId) {
     setSeenSelectedId(selectedId)
-    setHovered(null)
+    if (hovered?.route.id !== selectedId) setHovered(null)
     if (opened?.route.id !== selectedId) setOpened(null)
   }
 
@@ -54,9 +54,11 @@ export function useMapPointer(
 
     const click = (event: MapMouseEvent) => {
       const stop = stopUnder(event)
+      const route = stop === null ? routeUnder(event) : null
       setOpened(stop)
-      setHovered(null)
-      const routeId = stop?.route.id ?? routeUnder(event)?.id
+      // A tap has no hover, so the summary opens where the route was tapped and stays there.
+      setHovered(route === null ? null : { route, at: event.lngLat.toArray(), follows: false })
+      const routeId = stop?.route.id ?? route?.id
       if (routeId !== undefined) onSelect(routeId)
     }
     const move = (event: MapMouseEvent) => {
@@ -65,7 +67,9 @@ export function useMapPointer(
       map.getCanvas().style.cursor = overStop || route !== null ? 'pointer' : ''
       setHovered((current) => {
         if (route === null) return null
-        return current?.route === route ? current : { route, at: event.lngLat.toArray() }
+        return current?.route === route
+          ? current
+          : { route, at: event.lngLat.toArray(), follows: true }
       })
     }
     const leave = () => setHovered(null)
