@@ -16,6 +16,8 @@ MAX_QUERY_LENGTH = 80
 
 @api_view(["GET"])
 def health(request: Request) -> Response:
+    # Plans and place searches need the cache, so a folder that cannot be written fails here.
+    cache.set("health", True, 60)
     return Response({"ok": True})
 
 
