@@ -1,52 +1,68 @@
 import type { Checkpoint } from '../../api/types'
 import { LevelChip } from '../../components/LevelChip'
 import { formatPrecipitation, formatTenths, formatWind } from '../../lib/format'
-import { CAUSE_LABEL } from '../../lib/risk'
-import { formatEta } from '../../lib/time'
+import { CAUSE_LABEL, gustAbove } from '../../lib/risk'
+import { formatClock, formatWeekday } from '../../lib/time'
+
+const COLUMNS = [
+  { name: 'Mile', unit: null },
+  { name: 'Arrives', unit: null },
+  { name: 'Wind', unit: 'mph' },
+  { name: 'Gusts', unit: 'mph' },
+  { name: 'Rain', unit: 'in/hr' },
+  { name: 'Snow', unit: 'in/hr' },
+  { name: 'Risk', unit: null },
+]
 
 export function CheckpointList({ checkpoints }: { checkpoints: Checkpoint[] }) {
   return (
     <section aria-label="Checkpoints on the selected route">
       <h2 className="text-sm font-semibold">Checkpoints</h2>
-      <table className="mt-2 w-full text-left text-sm tabular-nums">
+      <table className="mt-2 w-full text-left text-xs tabular-nums md:text-[13px]">
         <thead className="text-xs text-muted">
           <tr>
-            <th scope="col" className="py-1 pr-2 font-medium">
-              Mile
-            </th>
-            <th scope="col" className="py-1 pr-2 font-medium">
-              Arrives
-            </th>
-            <th scope="col" className="py-1 pr-2 font-medium">
-              Wind mph
-            </th>
-            <th scope="col" className="py-1 pr-2 font-medium">
-              Rain in/hr
-            </th>
-            <th scope="col" className="py-1 pr-2 font-medium">
-              Snow in/hr
-            </th>
-            <th scope="col" className="py-1 font-medium">
-              Risk
-            </th>
+            {COLUMNS.map(({ name, unit }) => (
+              <th
+                key={name}
+                scope="col"
+                className="py-1 pr-1 align-bottom font-medium last:pr-0 md:pr-1.5"
+              >
+                {name}
+                {unit !== null ? <span className="block font-normal">{unit}</span> : null}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {checkpoints.map((checkpoint) => (
-            <tr key={checkpoint.index} className="border-t border-line">
-              <td className="py-1 pr-2">{formatTenths(checkpoint.mile)}</td>
-              <td className="py-1 pr-2 whitespace-nowrap">{formatEta(checkpoint.eta)}</td>
-              <td className="py-1 pr-2">{formatWind(checkpoint.wind_mph)}</td>
-              <td className="py-1 pr-2">{formatPrecipitation(checkpoint.rain_in_hr)}</td>
-              <td className="py-1 pr-2">{formatPrecipitation(checkpoint.snow_in_hr)}</td>
-              <td className="py-1">
-                <LevelChip level={checkpoint.level} />
-                {CAUSE_LABEL[checkpoint.cause] !== null ? (
-                  <span className="text-muted"> · {CAUSE_LABEL[checkpoint.cause]}</span>
-                ) : null}
-              </td>
-            </tr>
-          ))}
+          {checkpoints.map((checkpoint) => {
+            const gust = gustAbove(checkpoint.wind_mph, checkpoint.gust_mph)
+            const cause = CAUSE_LABEL[checkpoint.cause]
+            return (
+              <tr key={checkpoint.index} className="border-t border-line align-top">
+                <td className="py-1.5 pr-1 md:pr-1.5">{formatTenths(checkpoint.mile)}</td>
+                <td className="py-1.5 pr-1 md:pr-1.5">
+                  <span className="block whitespace-nowrap">{formatClock(checkpoint.eta)}</span>
+                  <span className="block text-xs text-muted">{formatWeekday(checkpoint.eta)}</span>
+                </td>
+                <td className="py-1.5 pr-1 md:pr-1.5">{formatWind(checkpoint.wind_mph)}</td>
+                <td className="py-1.5 pr-1 md:pr-1.5">
+                  {gust !== null ? formatTenths(gust) : null}
+                </td>
+                <td className="py-1.5 pr-1 md:pr-1.5">
+                  {formatPrecipitation(checkpoint.rain_in_hr)}
+                </td>
+                <td className="py-1.5 pr-1 md:pr-1.5">
+                  {formatPrecipitation(checkpoint.snow_in_hr)}
+                </td>
+                <td className="py-1.5">
+                  <LevelChip level={checkpoint.level} />
+                  {cause !== null ? (
+                    <span className="block text-xs text-muted">{cause}</span>
+                  ) : null}
+                </td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </section>

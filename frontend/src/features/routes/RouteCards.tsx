@@ -8,9 +8,12 @@ type Props = {
 }
 
 export function RouteCards({ plan, selectedId, onSelect }: Props) {
+  const withForecast = plan.routes.filter((route) => route.avg_risk !== null).length
   return (
     <section aria-label="Routes" className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold">Routes, safest first</h2>
+      <h2 className="text-sm font-semibold">
+        {withForecast === plan.routes.length ? 'Routes, safest first' : 'Routes'}
+      </h2>
       {plan.warnings.map((warning) =>
         warning.code === 'no_travel' ? (
           <p
@@ -34,6 +37,7 @@ export function RouteCards({ plan, selectedId, onSelect }: Props) {
           recommendedBecause={
             route.id === plan.recommended_route_id ? plan.recommendation_reason : null
           }
+          ranked={withForecast > 0}
           onSelect={onSelect}
         />
       ))}
@@ -44,8 +48,9 @@ export function RouteCards({ plan, selectedId, onSelect }: Props) {
 export function RouteCardsLoading() {
   return (
     <div className="flex flex-col gap-2" aria-hidden="true">
+      <div className="h-5 w-36 rounded-ui bg-line/60 motion-safe:animate-pulse" />
       {[0, 1, 2].map((card) => (
-        <div key={card} className="h-[86px] animate-pulse rounded-ui bg-line/60" />
+        <div key={card} className="h-[176px] rounded-ui bg-line/60 motion-safe:animate-pulse" />
       ))}
     </div>
   )
