@@ -78,7 +78,9 @@ def test_plan_warns_when_fewer_than_three_routes_exist(monkeypatch):
     plan = client.post("/api/plan", trip(), format="json").json()
 
     assert len(plan["routes"]) == 2
-    assert plan["warnings"] == ["Only 2 distinct routes found for this trip."]
+    assert plan["warnings"] == [
+        {"code": "few_routes", "message": "Only 2 distinct routes found for this trip."}
+    ]
 
 
 def test_router_failure_becomes_a_502_with_a_plain_message(monkeypatch):

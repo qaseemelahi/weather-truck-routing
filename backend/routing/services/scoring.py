@@ -1,12 +1,11 @@
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from routing.domain.ranking import Summary, summarize
 from routing.domain.risk import Level, classify
 from routing.domain.route import Point, Route
-from routing.domain.sampling import Checkpoint, checkpoints
+from routing.domain.sampling import Checkpoint
 from routing.domain.weather import Conditions, Forecast, conditions_at
-from routing.providers import open_meteo
 
 FORECAST_GRID_DECIMALS = 1
 
@@ -30,21 +29,20 @@ class ScoredRoute:
     summary: Summary
 
 
+def places(sampled: list[list[Checkpoint]]) -> list[Point]:
+    """Checkpoints are moved to a 0.1 degree grid (about 7 miles), so routes that share a
+    road ask for its forecast once."""
+    return list(dict.fromkeys(_place(stop.point) for stops in sampled for stop in stops))
+
+
 def score_routes(
     routes: list[Route],
     labels: list[str],
+    sampled: list[list[Checkpoint]],
+    forecast_at: dict[Point, Forecast],
     depart_at: datetime,
     load_lb: int,
-    interval_mi: int,
-    timeout_s: float,
 ) -> list[ScoredRoute]:
-    sampled = [checkpoints(route, interval_mi) for route in routes]
-    # One request covers every route. Checkpoints are moved to a 0.1 degree grid (about
-    # 7 miles), so routes that share a road ask for its forecast once.
-    places = list(dict.fromkeys(_place(stop.point) for stops in sampled for stop in stops))
-    last_arrival = depart_at + timedelta(seconds=max(route.total_seconds for route in routes))
-    forecasts = open_meteo.fetch_forecasts(places, depart_at, last_arrival, timeout_s)
-    forecast_at = dict(zip(places, forecasts, strict=True))
     departs = depart_at.timestamp()
     return [
         _score(f"r{number}", label, route, stops, forecast_at, departs, load_lb)

@@ -5,14 +5,18 @@ from itertools import groupby
 
 from django.core.cache import cache
 
+from routing.domain.corridor import grid_near
 from routing.domain.geo import simplify
 from routing.domain.ranking import no_recommendation, reason, rounded_miles, sort_key
 from routing.domain.risk import Level
 from routing.domain.route import Point, Route
+from routing.domain.sampling import checkpoints
 from routing.providers import valhalla
 from routing.providers.errors import NoRouteError, ProviderError
-from routing.services import alternatives
-from routing.services.scoring import ScoredCheckpoint, ScoredRoute, score_routes
+from routing.services import alternatives, scoring
+from routing.services.forecasts import forecasts_for
+from routing.services.heatmap import HOURS, heatmap_body
+from routing.services.scoring import ScoredCheckpoint, ScoredRoute
 
 EMPTY_TRUCK_LB = 33_000
 MAX_GROSS_LB = 80_000
@@ -21,7 +25,8 @@ PLAN_DEADLINE_S = 20
 ROUTING_BUDGET_S = 14
 MAIN_CALL_TIMEOUT_S = 10
 DETOUR_CALL_TIMEOUT_S = 6
-MIN_WEATHER_TIMEOUT_S = 5
+# Room for two tries of the weather call.
+MIN_WEATHER_TIMEOUT_S = 12
 CACHE_SECONDS = 10 * 60
 GEOMETRY_TOLERANCE_MI = 0.0125
 
@@ -29,8 +34,8 @@ GEOMETRY_TOLERANCE_MI = 0.0125
 def build_plan(
     origin: Point, destination: Point, depart_at: datetime, load_lb: int, interval_mi: int
 ) -> dict:
-    """Routes and plans are cached apart, so a retry after a weather failure or a change of
-    checkpoint spacing does not ask the router again."""
+    """Routes, forecasts and plans are cached apart, so a retry after a weather failure or a
+    change of load, spacing or departure minute asks for as little as possible again."""
     started = time.monotonic()
     deadline = started + PLAN_DEADLINE_S
     trip = f"{origin[0]},{origin[1]};{destination[0]},{destination[1]}"
@@ -53,11 +58,21 @@ def build_plan(
         if in_time:
             cache.set(routes_key, routes, CACHE_SECONDS)
 
-    weather_timeout_s = max(MIN_WEATHER_TIMEOUT_S, deadline - time.monotonic())
-    scored = score_routes(
-        routes, _labels(routes), depart_at, load_lb, interval_mi, weather_timeout_s
+    sampled = [checkpoints(route, interval_mi) for route in routes]
+    places = scoring.places(sampled)
+    grid = grid_near(routes)
+    last_arrival = depart_at + timedelta(seconds=max(route.total_seconds for route in routes))
+    forecast_at = forecasts_for(
+        places + grid.centres,
+        depart_at,
+        max(last_arrival, depart_at + timedelta(hours=HOURS)),
+        max(MIN_WEATHER_TIMEOUT_S, deadline - time.monotonic()),
     )
-    plan = _plan_body(scored, depart_at, load_lb, interval_mi)
+    scored = scoring.score_routes(routes, _labels(routes), sampled, forecast_at, depart_at, load_lb)
+    heatmap = heatmap_body(
+        grid, [forecast_at[centre] for centre in grid.centres], depart_at, load_lb
+    )
+    plan = _plan_body(scored, heatmap, depart_at, load_lb, interval_mi)
     if in_time:
         cache.set(plan_key, plan, CACHE_SECONDS)
     return plan
@@ -93,18 +108,24 @@ def _distinct_routes(
 
 
 def _plan_body(
-    scored: list[ScoredRoute], depart_at: datetime, load_lb: int, interval_mi: int
+    scored: list[ScoredRoute], heatmap: dict, depart_at: datetime, load_lb: int, interval_mi: int
 ) -> dict:
     warnings = []
     if len(scored) < alternatives.WANTED_ROUTES:
         noun = "route" if len(scored) == 1 else "routes"
-        warnings.append(f"Only {len(scored)} distinct {noun} found for this trip.")
+        warnings.append(
+            {
+                "code": "few_routes",
+                "message": f"Only {len(scored)} distinct {noun} found for this trip.",
+            }
+        )
 
     best_first = sorted(scored, key=lambda route: sort_key(route.summary))
     summaries = [route.summary for route in best_first]
     not_recommended = no_recommendation(summaries)
     if not_recommended:
-        warnings.append(not_recommended)
+        code, message = not_recommended
+        warnings.append({"code": code, "message": message})
 
     return {
         "depart_at": depart_at,
@@ -114,7 +135,7 @@ def _plan_body(
         "recommendation_reason": None if not_recommended else reason(summaries),
         "warnings": warnings,
         "routes": [_route_body(rank, route, depart_at) for rank, route in enumerate(best_first, 1)],
-        "heatmap": None,
+        "heatmap": heatmap,
     }
 
 

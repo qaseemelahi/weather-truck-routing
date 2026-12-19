@@ -27,7 +27,8 @@ def set_weather(monkeypatch, by_latitude: dict[float, dict]) -> list[list]:
 
     def fetch_forecasts(points, first, last, timeout_s):
         requests.append(points)
-        return [steady(first, **by_latitude.get(lat, {})) for lat, _ in points]
+        hours = int((last - first).total_seconds() // 3600) + 3
+        return [steady(first, hours=hours, **by_latitude.get(lat, {})) for lat, _ in points]
 
     monkeypatch.setattr(open_meteo, "fetch_forecasts", fetch_forecasts)
     return requests

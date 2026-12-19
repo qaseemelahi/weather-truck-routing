@@ -73,12 +73,15 @@ def sort_key(summary: Summary) -> tuple:
     )
 
 
-def no_recommendation(ranked: list[Summary]) -> str | None:
-    """Why the best route cannot be recommended, or None when it can."""
+def no_recommendation(ranked: list[Summary]) -> tuple[str, str] | None:
+    """Why the best route cannot be recommended, as a code and a sentence, or None when it can."""
     if ranked[0].has_no_travel:
-        return "No route avoids No Travel conditions, so none is recommended."
+        return "no_travel", "No route avoids No Travel conditions, so none is recommended."
     if ranked[0].has_unknown:
-        return "The forecast does not cover every mile of the best route, so none is recommended."
+        return (
+            "forecast_gap",
+            "The forecast does not cover every mile of the best route, so none is recommended.",
+        )
     return None
 
 

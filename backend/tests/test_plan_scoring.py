@@ -1,3 +1,4 @@
+import base64
 from datetime import timedelta
 
 import pytest
@@ -80,7 +81,12 @@ def test_no_route_is_recommended_when_all_of_them_cross_no_travel_weather(
 
     assert plan["recommended_route_id"] is None
     assert plan["recommendation_reason"] is None
-    assert plan["warnings"] == ["No route avoids No Travel conditions, so none is recommended."]
+    assert plan["warnings"] == [
+        {
+            "code": "no_travel",
+            "message": "No route avoids No Travel conditions, so none is recommended.",
+        }
+    ]
     assert [route["status"] for route in plan["routes"]] == ["no_travel"] * 3
 
 
@@ -107,7 +113,12 @@ def test_nothing_is_recommended_when_every_route_has_a_forecast_gap(monkeypatch,
 
     assert plan["recommended_route_id"] is None
     assert plan["warnings"] == [
-        "The forecast does not cover every mile of the best route, so none is recommended."
+        {
+            "code": "forecast_gap",
+            "message": (
+                "The forecast does not cover every mile of the best route, so none is recommended."
+            ),
+        }
     ]
 
 
@@ -150,11 +161,12 @@ def test_segments_join_neighbouring_checkpoints_at_the_same_level(monkeypatch, t
 
 
 def test_all_routes_share_one_weather_request_without_repeated_places(calm_weather, three_routes):
-    plan_for(interval_mi=10)
+    plan = plan_for(interval_mi=10)
 
     (points,) = calm_weather
-    assert len(points) == len(set(points)) == 20
-    assert (40.2, -90.0) in points
+    grid_cells = len(plan["heatmap"]["cells"])
+    assert len(points) == len(set(points)) == 20 + grid_cells
+    assert (40.2, -90.0) in points[:20]
 
 
 def test_shown_wind_is_cut_to_a_tenth_and_the_exact_wind_is_scored(monkeypatch, three_routes):
@@ -199,3 +211,16 @@ def test_weather_failure_becomes_a_502_with_a_plain_message(monkeypatch, three_r
     assert response.json()["error"]["message"] == (
         "The weather service is busy. Try again in a moment."
     )
+
+
+def test_plan_carries_a_heatmap_of_the_land_near_the_routes(monkeypatch, three_routes):
+    set_weather(monkeypatch, {40.375: {"wind_mph": 30.0}})
+
+    heatmap = plan_for(load_lb=0)["heatmap"]
+
+    risk = base64.b64decode(heatmap["risk"])
+    cells = heatmap["cells"]
+    assert len(risk) == heatmap["hours"] * len(cells) == 49 * len(cells)
+    first_hour = dict(zip((lat for _, lat in cells), risk[: len(cells)], strict=True))
+    assert first_hour[40.375] == 75
+    assert first_hour[40.125] == 10

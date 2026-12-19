@@ -120,7 +120,8 @@ def test_nothing_is_recommended_when_every_route_has_no_travel_miles():
     ranked = best_first(route(low=95, no_travel=5), route(no_travel=100))
 
     assert no_recommendation(ranked) == (
-        "No route avoids No Travel conditions, so none is recommended."
+        "no_travel",
+        "No route avoids No Travel conditions, so none is recommended.",
     )
 
 
@@ -128,7 +129,8 @@ def test_nothing_is_recommended_when_part_of_the_best_route_has_no_forecast():
     ranked = best_first(route(low=60, unknown=40), route(low=50, no_travel=50))
 
     assert no_recommendation(ranked) == (
-        "The forecast does not cover every mile of the best route, so none is recommended."
+        "forecast_gap",
+        "The forecast does not cover every mile of the best route, so none is recommended.",
     )
 
 
