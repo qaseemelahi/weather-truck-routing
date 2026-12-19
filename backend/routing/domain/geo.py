@@ -24,15 +24,25 @@ def cumulative_miles(points: list[Point]) -> list[float]:
 
 
 def point_at_mile(route: Route, mile: float) -> Point:
+    i, share = _span_at_mile(route, mile)
+    (lat_a, lon_a), (lat_b, lon_b) = route.points[i], route.points[i + 1]
+    return (lat_a + (lat_b - lat_a) * share, lon_a + (lon_b - lon_a) * share)
+
+
+def seconds_at_mile(route: Route, mile: float) -> float:
+    i, share = _span_at_mile(route, mile)
+    return route.seconds[i] + (route.seconds[i + 1] - route.seconds[i]) * share
+
+
+def _span_at_mile(route: Route, mile: float) -> tuple[int, float]:
+    """Index of the point before `mile`, and how far `mile` is on the way to the next point."""
     i = bisect_left(route.miles, mile)
     if i == 0:
-        return route.points[0]
-    if i == len(route.points):
-        return route.points[-1]
+        return 0, 0.0
+    if i == len(route.miles):
+        return i - 2, 1.0
     start, end = route.miles[i - 1], route.miles[i]
-    t = (mile - start) / (end - start)
-    (lat_a, lon_a), (lat_b, lon_b) = route.points[i - 1], route.points[i]
-    return (lat_a + (lat_b - lat_a) * t, lon_a + (lon_b - lon_a) * t)
+    return i - 1, (mile - start) / (end - start)
 
 
 def sample_every(route: Route, step_mi: float) -> list[Point]:
