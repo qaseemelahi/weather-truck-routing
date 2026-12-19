@@ -24,17 +24,18 @@ export function formatArrival(iso: string): string {
   return arrival.format(new Date(iso))
 }
 
-const eta = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  hour: 'numeric',
-  minute: '2-digit',
-})
+const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
 
-export function formatEta(iso: string): string {
-  return eta.format(new Date(iso))
+export function formatClock(iso: string): string {
+  return clock.format(new Date(iso))
 }
 
-const HOUR_MS = 60 * MINUTE_MS
+export function formatWeekday(iso: string): string {
+  return weekday.format(new Date(iso))
+}
+
+export const HOUR_MS = 60 * MINUTE_MS
 
 export function timeAtHour(startIso: string, hour: number): Date {
   return new Date(new Date(startIso).getTime() + hour * HOUR_MS)
