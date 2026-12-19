@@ -16,7 +16,7 @@ Valhalla gives no alternates for a request with a via point, so extra routes hav
 - When fewer than three routes are kept, detours are requested through points at one third and two thirds of the straight line, left and right of it. The push is 8% of the trip length, then 15%, then 30%, four calls per round, and the rounds stop as soon as three routes are kept.
 - Via points are snapped to highways, and a detour that returns to a place it left more than five miles earlier is rejected.
 - A via point that would break the distance limit is skipped without a call.
-- One deadline of 20 seconds covers the whole plan. Routing may use 14 of them: the first call up to 10 and a detour call up to 6. When the 14 seconds pass, the routes kept so far are used and calls still running are abandoned. The weather call gets the time that is left, and at least 5 seconds.
+- A plan aims to answer within 20 seconds. Routing may use 14 of them: the first call up to 10 and a detour call up to 6. When the 14 seconds pass, the routes kept so far are used and calls still running are abandoned. The weather call gets the time that is left, and at least 12 seconds, shared between two tries (ADR 3). So the slowest plan, with a router that used all its time and a weather service that never answers, fails after about 26 seconds.
 - When fewer than three routes remain, the response carries a warning and the page shows it.
 
 ## Consequences
