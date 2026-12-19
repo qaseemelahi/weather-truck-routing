@@ -8,8 +8,6 @@ import {
   type TripRequest,
 } from './types'
 
-const API_URL = import.meta.env.VITE_API_URL
-
 /** `code` is the server's error code, or `network` or `server` when no error body arrived. */
 export class ApiError extends Error {
   readonly code: string
@@ -25,7 +23,7 @@ export class ApiError extends Error {
 async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${API_URL}${path}`, init)
+    response = await fetch(path, init)
   } catch (cause) {
     if (init.signal?.aborted) throw cause
     throw new ApiError(

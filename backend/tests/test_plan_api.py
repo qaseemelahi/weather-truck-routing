@@ -240,8 +240,8 @@ def test_throttled_visitor_is_told_a_whole_number_of_seconds_to_wait(wait, words
 
 
 def test_settings_lists_ignore_spaces_and_empty_entries(monkeypatch):
-    monkeypatch.setenv("ORIGINS", " https://a.example , https://b.example,")
-    monkeypatch.setenv("NO_ORIGINS", "")
+    monkeypatch.setenv("HOSTS", " a.example , b.example,")
+    monkeypatch.setenv("NO_HOSTS", "")
 
-    assert _listed("ORIGINS", "") == ["https://a.example", "https://b.example"]
-    assert _listed("NO_ORIGINS", "http://localhost:5173") == []
+    assert _listed("HOSTS", "") == ["a.example", "b.example"]
+    assert _listed("NO_HOSTS", "localhost") == []
