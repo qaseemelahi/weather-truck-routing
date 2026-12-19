@@ -35,12 +35,12 @@ def build_plan(
     origin: Point, destination: Point, depart_at: datetime, load_lb: int, interval_mi: int
 ) -> dict:
     """Routes, forecasts and plans are cached apart, so a retry after a weather failure or a
-    change of load, spacing or departure minute asks for as little as possible again."""
+    change of load, spacing or departure asks for as little as possible again."""
     started = time.monotonic()
     deadline = started + PLAN_DEADLINE_S
     trip = f"{origin[0]},{origin[1]};{destination[0]},{destination[1]}"
-    routes_key = f"routes:{trip};{depart_at.timestamp()};{load_lb}"
-    plan_key = f"plan:{routes_key};{interval_mi}"
+    routes_key = f"routes:{trip};{load_lb}"
+    plan_key = f"plan:{routes_key};{depart_at.timestamp()};{interval_mi}"
     plan = cache.get(plan_key)
     if plan is not None:
         return plan
@@ -62,7 +62,7 @@ def build_plan(
     places = scoring.places(sampled)
     grid = grid_near(routes)
     last_arrival = depart_at + timedelta(seconds=max(route.total_seconds for route in routes))
-    forecast_at = forecasts_for(
+    forecast_at, complete = forecasts_for(
         places + grid.centres,
         depart_at,
         max(last_arrival, depart_at + timedelta(hours=HOURS)),
@@ -72,8 +72,8 @@ def build_plan(
     heatmap = heatmap_body(
         grid, [forecast_at[centre] for centre in grid.centres], depart_at, load_lb
     )
-    plan = _plan_body(scored, heatmap, depart_at, load_lb, interval_mi)
-    if in_time:
+    plan = _plan_body(scored, heatmap, complete, depart_at, load_lb, interval_mi)
+    if in_time and complete:
         cache.set(plan_key, plan, CACHE_SECONDS)
     return plan
 
@@ -108,9 +108,22 @@ def _distinct_routes(
 
 
 def _plan_body(
-    scored: list[ScoredRoute], heatmap: dict, depart_at: datetime, load_lb: int, interval_mi: int
+    scored: list[ScoredRoute],
+    heatmap: dict,
+    forecasts_complete: bool,
+    depart_at: datetime,
+    load_lb: int,
+    interval_mi: int,
 ) -> dict:
     warnings = []
+    if not forecasts_complete:
+        warnings.append(
+            {
+                "code": "weather_limit",
+                "message": "The weather service has reached its daily limit, so forecasts are "
+                "missing until it starts counting again. No route is recommended until then.",
+            }
+        )
     if len(scored) < alternatives.WANTED_ROUTES:
         noun = "route" if len(scored) == 1 else "routes"
         warnings.append(
@@ -123,16 +136,18 @@ def _plan_body(
     best_first = sorted(scored, key=lambda route: sort_key(route.summary))
     summaries = [route.summary for route in best_first]
     not_recommended = no_recommendation(summaries)
-    if not_recommended:
+    # Under the daily limit the missing forecast is already explained by its own warning.
+    if not_recommended and (forecasts_complete or not_recommended[0] == "no_travel"):
         code, message = not_recommended
         warnings.append({"code": code, "message": message})
+    recommend = forecasts_complete and not not_recommended
 
     return {
         "depart_at": depart_at,
         "interval_mi": interval_mi,
         "load_lb": load_lb,
-        "recommended_route_id": None if not_recommended else best_first[0].id,
-        "recommendation_reason": None if not_recommended else reason(summaries),
+        "recommended_route_id": best_first[0].id if recommend else None,
+        "recommendation_reason": reason(summaries) if recommend else None,
         "warnings": warnings,
         "routes": [_route_body(rank, route, depart_at) for rank, route in enumerate(best_first, 1)],
         "heatmap": heatmap,

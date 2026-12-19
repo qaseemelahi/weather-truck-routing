@@ -4,9 +4,10 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
+from routing import clock
 from routing.domain.route import Point
 from routing.domain.weather import Forecast
-from routing.providers.errors import ProviderError
+from routing.providers.errors import DailyLimitError, ProviderError
 
 URL = "https://api.open-meteo.com/v1/forecast"
 FORECAST_DAYS = 16
@@ -46,10 +47,7 @@ def fetch_forecasts(
     }
     response = _answer(params, timeout_s)
     if response.status_code != 200:
-        logger.warning("Open-Meteo answered HTTP %s: %.200s", response.status_code, response.text)
-        if response.status_code == 429 or response.status_code >= 500:
-            raise ProviderError("The weather service is busy. Try again in a moment.")
-        raise ProviderError("The weather service refused the request for this trip.")
+        raise _refusal(response)
     try:
         forecasts = parse_forecasts(response.json())
         if len(forecasts) != len(points):
@@ -58,6 +56,24 @@ def fetch_forecasts(
         logger.warning("Open-Meteo sent a reply that could not be parsed: %r", error)
         raise ProviderError("The weather service sent a reply that could not be read.") from error
     return forecasts
+
+
+def _refusal(response: httpx.Response) -> ProviderError:
+    logger.warning("Open-Meteo answered HTTP %s: %.200s", response.status_code, response.text)
+    if response.status_code == 429:
+        # The header gives the length in seconds of the limit that ran out. The sentence is
+        # read as well, because not every refusal carries the header.
+        window = response.headers.get("X-RateLimit-Window")
+        if window == "86400" or "Daily" in response.text:
+            return DailyLimitError("The weather service has reached its daily limit.")
+        if window == "3600" or "Hourly" in response.text:
+            return ProviderError(
+                "The weather service has reached its hourly limit. Try again within the hour."
+            )
+        return ProviderError("The weather service is busy. Try again in a minute.")
+    if response.status_code >= 500:
+        return ProviderError("The weather service is busy. Try again in a moment.")
+    return ProviderError("The weather service refused the request for this trip.")
 
 
 def _answer(params: dict, timeout_s: float) -> httpx.Response:
@@ -110,5 +126,5 @@ def _whole_hour(moment: datetime) -> str:
 
 
 def _last_forecast_hour() -> datetime:
-    today = datetime.now(UTC).replace(hour=23, minute=0, second=0, microsecond=0)
+    today = clock.now().replace(hour=23, minute=0, second=0, microsecond=0)
     return today + timedelta(days=FORECAST_DAYS - 1)

@@ -1,8 +1,7 @@
 import base64
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
-from django.utils import timezone
 
 from routing.providers import open_meteo
 from tests.plans import client, failing_weather, plan_for, ranked_ids, set_weather, trip
@@ -20,8 +19,8 @@ def test_routes_with_the_same_weather_are_ranked_fastest_first(three_routes):
     assert [route["rank"] for route in plan["routes"]] == [1, 2, 3]
     assert [route["duration_s"] for route in plan["routes"]] == [3600, 4000, 5000]
     assert plan["routes"][0]["geometry"][0] == [-90.0, 40.2]
-    depart_at = timezone.datetime.fromisoformat(body["depart_at"])
-    arrive_at = timezone.datetime.fromisoformat(plan["routes"][0]["arrive_at"])
+    depart_at = datetime.fromisoformat(body["depart_at"])
+    arrive_at = datetime.fromisoformat(plan["routes"][0]["arrive_at"])
     assert arrive_at - depart_at == timedelta(hours=1)
     assert plan["recommended_route_id"] == "r1"
     assert plan["recommendation_reason"] == (
@@ -131,10 +130,10 @@ def test_each_checkpoint_carries_its_arrival_time_and_the_weather_then(monkeypat
     checkpoints = route["checkpoints"]
     assert [checkpoint["mile"] for checkpoint in checkpoints] == [0, 25, 50, route["distance_mi"]]
     assert [checkpoint["index"] for checkpoint in checkpoints] == [0, 1, 2, 3]
-    depart_at = timezone.datetime.fromisoformat(body["depart_at"])
-    etas = [timezone.datetime.fromisoformat(checkpoint["eta"]) for checkpoint in checkpoints]
+    depart_at = datetime.fromisoformat(body["depart_at"])
+    etas = [datetime.fromisoformat(checkpoint["eta"]) for checkpoint in checkpoints]
     assert etas[0] == depart_at
-    assert etas[-1] == timezone.datetime.fromisoformat(route["arrive_at"])
+    assert etas[-1] == datetime.fromisoformat(route["arrive_at"])
     assert (etas[1] - depart_at).total_seconds() == pytest.approx(3600 * 25 / 52.8, rel=0.01)
     assert sum(checkpoint["owned_miles"] for checkpoint in checkpoints) == pytest.approx(
         route["distance_mi"], abs=0.1
@@ -148,7 +147,7 @@ def test_each_checkpoint_carries_its_arrival_time_and_the_weather_then(monkeypat
 
 def test_segments_join_neighbouring_checkpoints_at_the_same_level(monkeypatch, three_routes):
     def fetch_forecasts(points, first, last, timeout_s):
-        return [steady(first, wind_mph=50.0 if lon > -89.6 else 5.0) for _, lon in points]
+        return [steady(first, last, wind_mph=50.0 if lon > -89.6 else 5.0) for _, lon in points]
 
     monkeypatch.setattr(open_meteo, "fetch_forecasts", fetch_forecasts)
 

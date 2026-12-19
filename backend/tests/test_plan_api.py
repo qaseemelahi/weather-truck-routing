@@ -1,8 +1,12 @@
 from datetime import timedelta
 
 import pytest
-from django.utils import timezone
+from rest_framework.exceptions import Throttled
+from rest_framework.test import APIClient
 
+from config.settings import _listed
+from routing import clock
+from routing.api.errors import error_response
 from routing.domain.route import Route
 from routing.providers import valhalla
 from routing.providers.errors import NoRouteError, ProviderError
@@ -12,36 +16,26 @@ from tests.routes import eastbound
 pytestmark = pytest.mark.usefixtures("calm_weather")
 
 
-def without(field: str) -> dict:
-    body = trip()
-    del body[field]
-    return body
-
-
 @pytest.mark.parametrize(
-    ("body", "field", "code"),
+    ("changes", "field", "code"),
     [
-        (without("origin"), "origin", "required"),
-        (without("destination"), "destination", "required"),
-        (trip(origin={"label": "Nowhere", "lat": 91, "lon": 0}), "origin.lat", "max_value"),
-        (trip(destination=trip()["origin"]), "destination", "same_place"),
+        ({"origin": None}, "origin", "required"),
+        ({"destination": None}, "destination", "required"),
+        ({"origin": {"label": "Nowhere", "lat": 91, "lon": 0}}, "origin.lat", "max_value"),
         (
-            trip(depart_at=(timezone.now() - timedelta(hours=2)).isoformat()),
-            "depart_at",
-            "too_early",
+            {"destination": {"label": "Start", "lat": 40.0, "lon": -90.0}},
+            "destination",
+            "same_place",
         ),
-        (
-            trip(depart_at=(timezone.now() + timedelta(days=15)).isoformat()),
-            "depart_at",
-            "too_late",
-        ),
-        (trip(depart_at="tomorrow"), "depart_at", "invalid"),
-        (trip(load_lb=-1), "load_lb", "min_value"),
-        (trip(load_lb=80001), "load_lb", "max_value"),
-        (trip(interval_mi=20), "interval_mi", "invalid_choice"),
+        ({"depart_at": "tomorrow"}, "depart_at", "invalid"),
+        ({"load_lb": -1}, "load_lb", "min_value"),
+        ({"load_lb": 80001}, "load_lb", "max_value"),
+        ({"interval_mi": 20}, "interval_mi", "invalid_choice"),
     ],
 )
-def test_invalid_request_is_rejected_with_the_field_and_code(body, field, code):
+def test_invalid_request_is_rejected_with_the_field_and_code(changes, field, code):
+    body = {name: value for name, value in trip(**changes).items() if value is not None}
+
     response = client.post("/api/plan", body, format="json")
 
     assert response.status_code == 400
@@ -51,20 +45,34 @@ def test_invalid_request_is_rejected_with_the_field_and_code(body, field, code):
 
 
 @pytest.mark.parametrize(
+    ("from_now", "code"),
+    [(timedelta(hours=-2), "too_early"), (timedelta(days=14, minutes=1), "too_late")],
+)
+def test_departure_outside_the_forecast_is_rejected(from_now, code):
+    body = trip(depart_at=(clock.now() + from_now).isoformat())
+
+    response = client.post("/api/plan", body, format="json")
+
+    assert response.status_code == 400
+    assert response.json()["error"]["field"] == "depart_at"
+    assert response.json()["error"]["code"] == code
+
+
+@pytest.mark.parametrize(
     "changes",
-    [
-        {"load_lb": 0},
-        {"load_lb": 80000},
-        {"interval_mi": 10},
-        {"interval_mi": 50},
-        {"depart_at": (timezone.now() - timedelta(minutes=59)).isoformat()},
-        {"depart_at": (timezone.now() + timedelta(days=14, minutes=-1)).isoformat()},
-    ],
+    [{"load_lb": 0}, {"load_lb": 80000}, {"interval_mi": 10}, {"interval_mi": 50}],
 )
 def test_values_on_the_allowed_edges_are_accepted(three_routes, changes):
     response = client.post("/api/plan", trip(**changes), format="json")
 
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize("from_now", [timedelta(minutes=-59), timedelta(days=14, minutes=-1)])
+def test_departure_on_the_edges_of_the_forecast_is_accepted(three_routes, from_now):
+    body = trip(depart_at=(clock.now() + from_now).isoformat())
+
+    assert client.post("/api/plan", body, format="json").status_code == 200
 
 
 def test_plan_warns_when_fewer_than_three_routes_exist(monkeypatch):
@@ -157,6 +165,16 @@ def test_health_reports_ok():
     assert client.get("/api/health").json() == {"ok": True}
 
 
+def test_health_fails_when_the_cache_folder_cannot_be_written(settings, tmp_path):
+    (tmp_path / "file").write_text("")
+    unwritable = {"LOCATION": tmp_path / "file" / "cache"}
+    settings.CACHES = {"default": settings.CACHES["default"] | unwritable}
+
+    response = APIClient(raise_request_exception=False).get("/api/health")
+
+    assert response.status_code == 500
+
+
 def test_forged_forwarded_address_does_not_get_a_fresh_throttle_bucket():
     statuses = [
         client.post("/api/plan", {}, format="json", HTTP_X_FORWARDED_FOR=f"10.0.0.{n}").status_code
@@ -164,3 +182,66 @@ def test_forged_forwarded_address_does_not_get_a_fresh_throttle_bucket():
     ]
 
     assert statuses == [400] * 20 + [429]
+
+
+@pytest.mark.parametrize("path", ["/api/nothing-here", "/nothing-here"])
+def test_unknown_address_gets_the_json_error_shape(path):
+    response = client.get(path)
+
+    assert response.status_code == 404
+    assert response.json()["error"] == {
+        "code": "not_found",
+        "message": "There is nothing at this address.",
+        "field": None,
+    }
+
+
+def test_request_for_another_host_gets_the_json_error_shape():
+    response = client.get("/api/health", HTTP_HOST="elsewhere.example")
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "bad_request"
+
+
+def test_crash_gets_the_json_error_shape(monkeypatch, three_routes):
+    def crash(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(valhalla, "fetch_routes", crash)
+    quiet = APIClient(raise_request_exception=False)
+
+    response = quiet.post("/api/plan", trip(), format="json")
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "server_error"
+
+
+def test_too_many_plans_from_one_address_are_told_when_to_come_back(three_routes):
+    for _ in range(20):
+        client.post("/api/plan", trip(load_lb=-1), format="json")
+
+    response = client.post("/api/plan", trip(), format="json")
+
+    assert response.status_code == 429
+    assert response.json()["error"]["code"] == "throttled"
+    assert "Try again in" in response.json()["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("wait", "words"),
+    [(None, "a minute"), (0.2, "1 second"), (1.0, "1 second"), (41.3, "42 seconds")],
+)
+def test_throttled_visitor_is_told_a_whole_number_of_seconds_to_wait(wait, words):
+    response = error_response(Throttled(wait), {})
+
+    assert response.data["error"]["message"] == (
+        f"Too many requests from this address. Try again in {words}."
+    )
+
+
+def test_settings_lists_ignore_spaces_and_empty_entries(monkeypatch):
+    monkeypatch.setenv("ORIGINS", " https://a.example , https://b.example,")
+    monkeypatch.setenv("NO_ORIGINS", "")
+
+    assert _listed("ORIGINS", "") == ["https://a.example", "https://b.example"]
+    assert _listed("NO_ORIGINS", "http://localhost:5173") == []

@@ -3,11 +3,12 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
+from routing import clock
 from routing.domain.weather import Forecast
 from routing.providers import open_meteo
-from routing.providers.errors import ProviderError
+from routing.providers.errors import DailyLimitError, ProviderError
 from routing.providers.open_meteo import parse_forecasts
-from tests.weather import NOON, open_meteo_place
+from tests.weather import NOON, open_meteo_place, recorded_requests
 
 POINTS = [(41.9, -87.6), (40.5, -96.0)]
 NOW = datetime(2026, 12, 19, 23, 50, tzinfo=UTC)
@@ -15,30 +16,13 @@ DEPART = datetime(2026, 12, 20, 10, 20, tzinfo=UTC)
 ARRIVE = DEPART + timedelta(hours=5)
 
 
-class FrozenDatetime(datetime):
-    @classmethod
-    def now(cls, tz=None):
-        return NOW
-
-
 @pytest.fixture(autouse=True)
-def frozen_clock(monkeypatch):
-    monkeypatch.setattr(open_meteo, "datetime", FrozenDatetime)
+def fixed_clock(monkeypatch):
+    monkeypatch.setattr(clock, "now", lambda: NOW)
 
 
 def fetch(last: datetime = ARRIVE):
     return open_meteo.fetch_forecasts(POINTS, DEPART, last, timeout_s=12)
-
-
-def recorded_requests(monkeypatch, handler) -> list[httpx.QueryParams]:
-    asked = []
-
-    def record(request: httpx.Request) -> httpx.Response:
-        asked.append(request.url.params)
-        return handler(request)
-
-    monkeypatch.setattr(open_meteo, "_client", httpx.Client(transport=httpx.MockTransport(record)))
-    return asked
 
 
 def answer(*places: dict):
@@ -142,7 +126,36 @@ def test_busy_weather_service_is_reported_as_worth_trying_again(monkeypatch, sta
     refusal = {"error": True, "reason": "Minutely API request limit exceeded."}
     recorded_requests(monkeypatch, lambda request: httpx.Response(status, json=refusal))
 
-    with pytest.raises(ProviderError, match="busy"):
+    with pytest.raises(ProviderError, match="busy") as raised:
+        fetch()
+    assert not isinstance(raised.value, DailyLimitError)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"headers": {"X-RateLimit-Window": "86400"}, "text": "limit"},
+        {
+            "json": {
+                "error": True,
+                "reason": "Daily API request limit exceeded. Please try again tomorrow.",
+            }
+        },
+    ],
+    ids=["by header", "by sentence"],
+)
+def test_daily_limit_is_told_apart_from_a_busy_minute(monkeypatch, reply):
+    recorded_requests(monkeypatch, lambda request: httpx.Response(429, **reply))
+
+    with pytest.raises(DailyLimitError):
+        fetch()
+
+
+def test_hourly_limit_says_when_to_try_again(monkeypatch):
+    refusal = httpx.Response(429, headers={"X-RateLimit-Window": "3600"}, text="limit")
+    recorded_requests(monkeypatch, lambda request: refusal)
+
+    with pytest.raises(ProviderError, match="within the hour"):
         fetch()
 
 

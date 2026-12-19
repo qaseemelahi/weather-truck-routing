@@ -1,13 +1,26 @@
+import os
+from datetime import datetime
+
 import pytest
 from django.core.cache import cache
 
+from routing import clock
 from routing.providers import valhalla
 from tests.plans import set_weather
 from tests.routes import eastbound
 
+# TEST_NOW runs the whole suite at another moment, to show no test leans on the time of day.
+NOW = datetime.fromisoformat(os.environ.get("TEST_NOW", "2027-01-05T10:00:00+00:00"))
+
 
 @pytest.fixture(autouse=True)
-def empty_cache():
+def fixed_clock(monkeypatch):
+    monkeypatch.setattr(clock, "now", lambda: NOW)
+
+
+@pytest.fixture(autouse=True)
+def empty_cache(settings, tmp_path):
+    settings.CACHES = {"default": settings.CACHES["default"] | {"LOCATION": tmp_path / "cache"}}
     cache.clear()
 
 

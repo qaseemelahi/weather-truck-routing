@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta
 
-from django.utils import timezone
 from rest_framework import serializers
 
+from routing import clock
 from routing.domain.geo import haversine_miles
 
 MAX_LOAD_LB = 80_000
@@ -26,7 +26,7 @@ class PlanRequestSerializer(serializers.Serializer):
     interval_mi = serializers.ChoiceField(choices=INTERVALS_MI)
 
     def validate_depart_at(self, depart_at: datetime) -> datetime:
-        now = timezone.now()
+        now = clock.now()
         if depart_at < now - CLOCK_SKEW_GRACE:
             raise serializers.ValidationError("Departure is in the past.", code="too_early")
         if depart_at > now + timedelta(days=DEPARTURE_WINDOW_DAYS):
