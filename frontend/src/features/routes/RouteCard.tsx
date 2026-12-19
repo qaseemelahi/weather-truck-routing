@@ -1,15 +1,19 @@
 import type { Route } from '../../api/types'
 import { formatArrival, formatDuration } from '../../lib/time'
+import { LevelChip } from './LevelChip'
 
 const miles = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
+const riskMiles = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
 
 type Props = {
   route: Route
   selected: boolean
+  recommendedBecause: string | null
   onSelect: (routeId: string) => void
 }
 
-export function RouteCard({ route, selected, onSelect }: Props) {
+export function RouteCard({ route, selected, recommendedBecause, onSelect }: Props) {
+  const byLevel = route.miles_by_level
   return (
     <button
       type="button"
@@ -17,11 +21,55 @@ export function RouteCard({ route, selected, onSelect }: Props) {
       onClick={() => onSelect(route.id)}
       className="press w-full rounded-ui border border-line bg-surface p-3 text-left aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent"
     >
-      <span className="block font-medium">{route.label}</span>
+      <span className="flex items-center justify-between gap-2">
+        <span className="font-medium">{route.label}</span>
+        <Badge route={route} recommended={recommendedBecause !== null} />
+      </span>
       <span className="mt-1 block text-sm tabular-nums">
         {miles.format(route.distance_mi)} mi · {formatDuration(route.duration_s)} driving
       </span>
       <span className="block text-sm text-muted">Arrives {formatArrival(route.arrive_at)}</span>
+      <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm tabular-nums">
+        <span className="flex items-center gap-1.5">
+          Worst <LevelChip level={route.worst_level} />
+        </span>
+        <span>Severe {riskMiles.format(byLevel.severe)} mi</span>
+        <span>High {riskMiles.format(byLevel.high)} mi</span>
+        {route.avg_risk !== null ? (
+          <span>Average risk {route.avg_risk.toFixed(2)} of 4</span>
+        ) : null}
+      </span>
+      {byLevel.no_travel > 0 ? (
+        <span className="mt-1 block text-sm text-danger">
+          {riskMiles.format(byLevel.no_travel)} mi in No travel conditions
+        </span>
+      ) : null}
+      {byLevel.unknown > 0 ? (
+        <span className="mt-1 block text-sm text-muted">
+          No forecast for {riskMiles.format(byLevel.unknown)} mi
+        </span>
+      ) : null}
+      {recommendedBecause !== null ? (
+        <span className="mt-1 block text-sm text-accent">{recommendedBecause}</span>
+      ) : null}
     </button>
   )
+}
+
+function Badge({ route, recommended }: { route: Route; recommended: boolean }) {
+  if (recommended) {
+    return (
+      <span className="rounded-ui bg-accent px-2 py-0.5 text-xs font-medium text-white">
+        Recommended
+      </span>
+    )
+  }
+  if (route.status === 'no_travel') {
+    return (
+      <span className="rounded-ui bg-danger px-2 py-0.5 text-xs font-medium text-white">
+        Do not travel
+      </span>
+    )
+  }
+  return <span className="text-xs text-muted">#{route.rank}</span>
 }

@@ -10,7 +10,7 @@ type Props = {
 export function RouteCards({ plan, selectedId, onSelect }: Props) {
   return (
     <section aria-label="Routes" className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold">Routes, fastest first</h2>
+      <h2 className="text-sm font-semibold">Routes, safest first</h2>
       {plan.warnings.map((warning) => (
         <p key={warning} className="rounded-ui bg-warn-soft px-3 py-2 text-sm text-warn">
           {warning}
@@ -21,6 +21,9 @@ export function RouteCards({ plan, selectedId, onSelect }: Props) {
           key={route.id}
           route={route}
           selected={route.id === selectedId}
+          recommendedBecause={
+            route.id === plan.recommended_route_id ? plan.recommendation_reason : null
+          }
           onSelect={onSelect}
         />
       ))}

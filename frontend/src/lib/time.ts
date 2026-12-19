@@ -23,3 +23,13 @@ const arrival = new Intl.DateTimeFormat(undefined, {
 export function formatArrival(iso: string): string {
   return arrival.format(new Date(iso))
 }
+
+const eta = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  hour: 'numeric',
+  minute: '2-digit',
+})
+
+export function formatEta(iso: string): string {
+  return eta.format(new Date(iso))
+}

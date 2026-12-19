@@ -4,6 +4,7 @@ import { ApiError, fetchPlan } from './api/client'
 import type { Route, TripRequest } from './api/types'
 import { TripForm } from './features/form/TripForm'
 import { MapView } from './features/map/MapView'
+import { CheckpointList } from './features/routes/CheckpointList'
 import { RouteCards, RouteCardsLoading } from './features/routes/RouteCards'
 
 const NO_ROUTES: Route[] = []
@@ -15,7 +16,8 @@ export default function App() {
   const plan = useMutation({ mutationKey: PLAN_KEY, mutationFn: fetchPlan })
 
   const routes = plan.data?.routes ?? NO_ROUTES
-  const selectedId = routes.find((route) => route.id === pickedId)?.id ?? routes.at(0)?.id
+  const selected = routes.find((route) => route.id === pickedId) ?? routes.at(0)
+  const selectedId = selected?.id
   const fieldError = plan.error instanceof ApiError && plan.error.field !== null ? plan.error : null
 
   function submit(trip: TripRequest) {
@@ -30,7 +32,9 @@ export default function App() {
       <aside className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto border-line bg-canvas p-4 md:w-[400px] md:flex-none md:border-r">
         <header>
           <h1 className="text-lg font-semibold">Truck route planner</h1>
-          <p className="text-sm text-muted">Compare up to three truck routes for one trip.</p>
+          <p className="text-sm text-muted">
+            Compare up to three truck routes by the weather on the way.
+          </p>
         </header>
         <TripForm onSubmit={submit} busy={plan.isPending} serverError={fieldError} />
         {plan.isPending ? <RouteCardsLoading /> : null}
@@ -49,6 +53,7 @@ export default function App() {
         {plan.data !== undefined ? (
           <RouteCards plan={plan.data} selectedId={selectedId} onSelect={setPickedId} />
         ) : null}
+        {selected !== undefined ? <CheckpointList checkpoints={selected.checkpoints} /> : null}
       </aside>
       <main className="h-[45dvh] md:h-full md:flex-1">
         <MapView
