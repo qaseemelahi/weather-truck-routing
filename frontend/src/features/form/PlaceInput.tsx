@@ -38,7 +38,10 @@ export function PlaceInput({ label, field, onChange, error }: Props) {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (!open) return
+    if (!open) {
+      if (event.key === 'ArrowDown') setFocused(true)
+      return
+    }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       const step = event.key === 'ArrowDown' ? 1 : -1
@@ -76,7 +79,7 @@ export function PlaceInput({ label, field, onChange, error }: Props) {
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onKeyDown={onKeyDown}
-        className="w-full rounded-ui border border-line bg-surface px-3 py-2 text-sm aria-invalid:border-danger"
+        className="min-h-11 w-full rounded-ui border border-edge bg-surface px-3 text-sm placeholder:text-muted aria-invalid:border-danger"
       />
       {open ? (
         <ul
@@ -94,7 +97,7 @@ export function PlaceInput({ label, field, onChange, error }: Props) {
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => pick(place)}
               onMouseEnter={() => setActiveIndex(index)}
-              className="cursor-pointer px-3 py-2 text-sm aria-selected:bg-accent-soft"
+              className="cursor-pointer px-3 py-3 text-sm aria-selected:bg-accent-soft"
             >
               {place.label}
             </li>
@@ -102,7 +105,7 @@ export function PlaceInput({ label, field, onChange, error }: Props) {
         </ul>
       ) : null}
       {message === undefined ? null : (
-        <p id={`${id}-error`} className="mt-1 text-sm text-danger">
+        <p id={`${id}-error`} role="alert" className="mt-1 text-sm text-danger">
           {message}
         </p>
       )}

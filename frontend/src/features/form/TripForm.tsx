@@ -1,10 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ApiError } from '../../api/client'
 import { INTERVALS_MI, type Place, type TripRequest } from '../../api/types'
-import { toInputValue } from '../../lib/time'
+import { HOUR_MS, toInputValue } from '../../lib/time'
 import { PlaceInput, type PlaceField } from './PlaceInput'
 
-const HOUR_MS = 60 * 60 * 1000
 const FORECAST_DAYS = 14
 const MAX_LOAD_LB = 80_000
 const LOAD_PICKS_LB = [20_000, 30_000, 40_000, 45_000]
@@ -26,7 +25,8 @@ type Props = {
 }
 
 const EMPTY_PLACE: PlaceField = { text: '', place: null }
-const inputClass = 'w-full rounded-ui border border-line bg-surface px-3 py-2 text-sm'
+const inputClass =
+  'min-h-11 w-full rounded-ui border border-edge bg-surface px-3 text-sm aria-invalid:border-danger'
 
 export function TripForm({ onSubmit, busy, serverError }: Props) {
   const [now] = useState(() => new Date())
@@ -37,6 +37,16 @@ export function TripForm({ onSubmit, busy, serverError }: Props) {
   const [intervalMi, setIntervalMi] = useState<TripRequest['interval_mi']>(25)
   const [missing, setMissing] = useState<Partial<Record<Field, string>>>({})
   const [dismissed, setDismissed] = useState<ApiError | null>(null)
+
+  const form = useRef<HTMLFormElement>(null)
+
+  // The page and the focus have moved down to the results by the time the server refuses a
+  // field.
+  useEffect(() => {
+    if (serverError === null) return
+    form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()
+    form.current?.querySelector('[role=alert]')?.scrollIntoView({ block: 'center' })
+  }, [serverError])
 
   const shownError = serverError === dismissed ? null : serverError
   const serverField = shownError?.field?.split('.')[0]
@@ -87,7 +97,7 @@ export function TripForm({ onSubmit, busy, serverError }: Props) {
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form ref={form} onSubmit={submit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <PlaceInput
           label="Origin"
@@ -101,7 +111,7 @@ export function TripForm({ onSubmit, busy, serverError }: Props) {
         <button
           type="button"
           onClick={swap}
-          className="press self-end text-sm font-medium text-accent underline-offset-2 hover:underline"
+          className="press min-h-11 self-end text-sm font-medium text-accent underline-offset-2 hover:underline"
         >
           Swap origin and destination
         </button>
@@ -122,7 +132,7 @@ export function TripForm({ onSubmit, busy, serverError }: Props) {
               <button
                 type="button"
                 onClick={() => fillExample(place)}
-                className="font-medium text-accent underline-offset-2 hover:underline"
+                className="inline-flex min-h-11 items-center font-medium text-accent underline-offset-2 hover:underline"
               >
                 {place.label.split(',')[0]}
               </button>
@@ -147,9 +157,10 @@ export function TripForm({ onSubmit, busy, serverError }: Props) {
             setDepartAt(event.target.value)
             clearErrors('depart_at')
           }}
+          {...describedBy('depart-at', errorFor('depart_at'))}
           className={inputClass}
         />
-        <FieldError message={errorFor('depart_at')} />
+        <FieldError id="depart-at-error" message={errorFor('depart_at')} />
       </div>
 
       <div>
@@ -164,6 +175,7 @@ export function TripForm({ onSubmit, busy, serverError }: Props) {
           max={MAX_LOAD_LB}
           value={loadLb}
           onChange={(event) => changeLoad(event.target.value)}
+          {...describedBy('load-lb', errorFor('load_lb'))}
           className={inputClass}
         />
         <div className="mt-2 flex gap-2">
@@ -173,22 +185,22 @@ export function TripForm({ onSubmit, busy, serverError }: Props) {
               type="button"
               aria-pressed={pick === Number(loadLb)}
               onClick={() => changeLoad(String(pick))}
-              className="press rounded-ui border border-line bg-surface px-2 py-1 text-sm aria-pressed:border-accent aria-pressed:bg-accent-soft"
+              className="press min-h-11 min-w-11 rounded-ui border border-edge bg-surface px-3 text-sm aria-pressed:border-accent aria-pressed:bg-accent-soft"
             >
               {pick / 1000}k
             </button>
           ))}
         </div>
-        <FieldError message={errorFor('load_lb')} />
+        <FieldError id="load-lb-error" message={errorFor('load_lb')} />
       </div>
 
       <fieldset>
         <legend className="mb-1 text-sm font-medium">Weather checkpoint every</legend>
-        <div className="grid grid-cols-3 rounded-ui border border-line bg-surface p-1">
+        <div className="grid grid-cols-3 rounded-ui border border-edge bg-surface p-1">
           {INTERVALS_MI.map((miles) => (
             <label
               key={miles}
-              className="cursor-pointer rounded-[5px] py-1.5 text-center text-sm has-checked:bg-accent has-checked:font-medium has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-accent"
+              className="cursor-pointer rounded-[5px] py-3 text-center text-sm has-checked:bg-accent has-checked:font-medium has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-accent"
             >
               <input
                 type="radio"
@@ -207,7 +219,7 @@ export function TripForm({ onSubmit, busy, serverError }: Props) {
       <button
         type="submit"
         disabled={busy}
-        className="press rounded-ui bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+        className="press min-h-11 rounded-ui bg-accent px-4 text-sm font-semibold text-white disabled:opacity-60"
       >
         {busy ? 'Finding routes…' : 'Find routes'}
       </button>
@@ -215,6 +227,14 @@ export function TripForm({ onSubmit, busy, serverError }: Props) {
   )
 }
 
-function FieldError({ message }: { message: string | undefined }) {
-  return message === undefined ? null : <p className="mt-1 text-sm text-danger">{message}</p>
+function describedBy(id: string, error: string | undefined) {
+  return { 'aria-invalid': error !== undefined, 'aria-describedby': error && `${id}-error` }
+}
+
+function FieldError({ id, message }: { id?: string; message: string | undefined }) {
+  return message === undefined ? null : (
+    <p id={id} role="alert" className="mt-1 text-sm text-danger">
+      {message}
+    </p>
+  )
 }
