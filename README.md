@@ -4,7 +4,7 @@ A React and Django app that finds up to three truck routes between two US cities
 
 ## Try it
 
-- Live app: TODO(live-url)
+- Live app: http://weathertruckrouting-app-jkfooz-cff2bd-57-131-31-212.sslip.io
 - Walkthrough video: TODO(loom)
 - Chicago to Milwaukee (about 90 road miles): a short trip, where the app has to force detours to get three distinct routes. The heatmap uses fine 0.25 degree cells.
 - Chicago to Denver (about 1,020 road miles, 918 in a straight line): a long trip, where arrival times can run into the next day and the heatmap covers a wide band in 0.5 degree cells.
