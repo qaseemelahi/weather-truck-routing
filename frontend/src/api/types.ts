@@ -58,11 +58,12 @@ const heatmapSchema = z
   .refine((heatmap) => heatmap.risk.length === heatmap.cells.length * heatmap.hours)
 
 const warningSchema = z.object({
-  code: z.enum(['few_routes', 'no_travel', 'forecast_gap']),
+  code: z.enum(['few_routes', 'no_travel', 'forecast_gap', 'weather_limit']),
   message: z.string(),
 })
 
 export const planSchema = z.object({
+  depart_at: z.iso.datetime(),
   recommended_route_id: z.string().nullable(),
   recommendation_reason: z.string().nullable(),
   warnings: z.array(warningSchema),

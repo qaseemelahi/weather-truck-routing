@@ -10,11 +10,14 @@ import {
 
 const API_URL = import.meta.env.VITE_API_URL
 
+/** `code` is the server's error code, or `network` or `server` when no error body arrived. */
 export class ApiError extends Error {
+  readonly code: string
   readonly field: string | null
 
-  constructor(message: string, field: string | null = null) {
+  constructor(code: string, message: string, field: string | null = null) {
     super(message)
+    this.code = code
     this.field = field
   }
 }
@@ -25,16 +28,29 @@ async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit)
     response = await fetch(`${API_URL}${path}`, init)
   } catch (cause) {
     if (init.signal?.aborted) throw cause
-    throw new ApiError('Could not reach the routing server. Check your connection and try again.')
+    throw new ApiError(
+      'network',
+      navigator.onLine
+        ? 'The routing server is not answering. Try again in a minute.'
+        : 'You are offline. Reconnect and try again.',
+    )
   }
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const failure = errorSchema.safeParse(body)
-    if (failure.success) throw new ApiError(failure.data.error.message, failure.data.error.field)
-    throw new ApiError(`The routing server failed (HTTP ${response.status}).`)
+    if (failure.success) {
+      const { code, message, field } = failure.data.error
+      throw new ApiError(code, message, field)
+    }
+    throw new ApiError(
+      'server',
+      `The routing server failed (HTTP ${response.status}). Try again in a minute.`,
+    )
   }
   const parsed = schema.safeParse(body)
-  if (!parsed.success) throw new ApiError('The routing server sent a reply this page cannot read.')
+  if (!parsed.success) {
+    throw new ApiError('server', 'The routing server sent a reply this page cannot read.')
+  }
   return parsed.data
 }
 
