@@ -5,6 +5,7 @@
   --color-ink: #16201b;
   --color-muted: #5c6862;
   --color-line: #d9dfdb;
+  --color-edge: #848d88;
   --color-surface: #ffffff;
   --color-canvas: #f4f6f4;
   --color-accent: #0f5132;
@@ -42,6 +43,11 @@ body {
   transform: scale(0.97);
 }
 
+/* The forecast panel lies over the bottom of the map; a popup that opens there stays readable. */
+.maplibregl-popup {
+  z-index: 1;
+}
+
 .maplibregl-popup-content {
   border-radius: var(--radius-ui);
   padding: 10px 12px;
@@ -51,10 +57,61 @@ body {
 }
 
 .maplibregl-popup-close-button {
-  width: 28px;
-  height: 28px;
-  font-size: 18px;
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
   color: var(--color-muted);
+}
+
+/* A 44 px tall slider to touch, drawn as a thin track with a 20 px thumb whose travel the
+   Depart and Arrive ticks are placed along. */
+.hour-slider {
+  appearance: none;
+  height: 44px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.hour-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+
+.hour-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+
+.hour-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+.hour-slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+.track-tick {
+  position: absolute;
+  top: 15px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  background: var(--color-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
