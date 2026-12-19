@@ -1,0 +1,5 @@
+# Read only by a plain `docker compose up`; a deploy that names its file with -f skips it.
+services:
+  app:
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8000"
