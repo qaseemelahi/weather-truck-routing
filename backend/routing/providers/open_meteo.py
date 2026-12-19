@@ -1,4 +1,5 @@
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -9,6 +10,7 @@ from routing.providers.errors import ProviderError
 
 URL = "https://api.open-meteo.com/v1/forecast"
 FORECAST_DAYS = 16
+RETRY_TIMEOUT_S = 6
 UNITS = {
     "time": "unixtime",
     "wind_speed_10m": "mp/h",
@@ -29,7 +31,8 @@ _client = httpx.Client(
 def fetch_forecasts(
     points: list[Point], first: datetime, last: datetime, timeout_s: float
 ) -> list[Forecast]:
-    """One forecast per point, in the order given, for the whole hours around `first` and `last`."""
+    """One forecast per point, in the order given, for the whole hours around `first` and `last`.
+    A request that gets no answer is tried once more within `timeout_s`."""
     params = {
         "latitude": ",".join(str(lat) for lat, _ in points),
         "longitude": ",".join(str(lon) for _, lon in points),
@@ -41,11 +44,7 @@ def fetch_forecasts(
         # An hour past the last forecast day makes Open-Meteo refuse the whole request.
         "end_hour": _whole_hour(min(last + timedelta(hours=1), _last_forecast_hour())),
     }
-    try:
-        response = _client.get(URL, params=params, timeout=timeout_s)
-    except httpx.HTTPError as error:
-        logger.warning("Open-Meteo did not answer: %s", type(error).__name__)
-        raise ProviderError("The weather service did not respond. Try again.") from error
+    response = _answer(params, timeout_s)
     if response.status_code != 200:
         logger.warning("Open-Meteo answered HTTP %s: %.200s", response.status_code, response.text)
         if response.status_code == 429 or response.status_code >= 500:
@@ -59,6 +58,22 @@ def fetch_forecasts(
         logger.warning("Open-Meteo sent a reply that could not be parsed: %r", error)
         raise ProviderError("The weather service sent a reply that could not be read.") from error
     return forecasts
+
+
+def _answer(params: dict, timeout_s: float) -> httpx.Response:
+    # A dropped connection or a stalled answer is usually gone on the second try, which gets
+    # the time the first one left and no less than RETRY_TIMEOUT_S.
+    started = time.monotonic()
+    try:
+        return _client.get(URL, params=params, timeout=timeout_s - RETRY_TIMEOUT_S)
+    except httpx.HTTPError as error:
+        logger.warning("Open-Meteo did not answer, asking again: %s", type(error).__name__)
+    left_s = timeout_s - (time.monotonic() - started)
+    try:
+        return _client.get(URL, params=params, timeout=max(RETRY_TIMEOUT_S, left_s))
+    except httpx.HTTPError as error:
+        logger.warning("Open-Meteo did not answer: %s", type(error).__name__)
+        raise ProviderError("The weather service did not respond. Try again.") from error
 
 
 def parse_forecasts(payload: dict | list[dict]) -> list[Forecast]:

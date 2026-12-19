@@ -27,7 +27,7 @@ def frozen_clock(monkeypatch):
 
 
 def fetch(last: datetime = ARRIVE):
-    return open_meteo.fetch_forecasts(POINTS, DEPART, last, timeout_s=5)
+    return open_meteo.fetch_forecasts(POINTS, DEPART, last, timeout_s=12)
 
 
 def recorded_requests(monkeypatch, handler) -> list[httpx.QueryParams]:
@@ -154,11 +154,41 @@ def test_request_the_weather_service_rejects_is_not_reported_as_busy(monkeypatch
         fetch()
 
 
-def test_unreachable_weather_service_is_a_provider_error(monkeypatch):
+def test_weather_service_that_never_answers_is_asked_twice_and_the_second_try_gets_the_rest(
+    monkeypatch,
+):
+    timeouts = []
+
     def time_out(request):
+        timeouts.append(request.extensions["timeout"]["read"])
         raise httpx.ReadTimeout("timed out")
 
     recorded_requests(monkeypatch, time_out)
 
     with pytest.raises(ProviderError, match="did not respond"):
         fetch()
+    assert timeouts == [6, pytest.approx(12, abs=1)]
+
+
+def test_dropped_connection_is_tried_again_and_the_forecast_returned(monkeypatch):
+    replies = iter([httpx.RemoteProtocolError("server disconnected"), None])
+
+    def drop_once(request):
+        if failure := next(replies):
+            raise failure
+        return answer(open_meteo_place(), open_meteo_place())(request)
+
+    asked = recorded_requests(monkeypatch, drop_once)
+
+    forecasts = fetch()
+
+    assert len(asked) == 2
+    assert len(forecasts) == 2
+
+
+def test_busy_weather_service_is_not_asked_again(monkeypatch):
+    asked = recorded_requests(monkeypatch, lambda request: httpx.Response(429, text="slow down"))
+
+    with pytest.raises(ProviderError, match="busy"):
+        fetch()
+    assert len(asked) == 1
