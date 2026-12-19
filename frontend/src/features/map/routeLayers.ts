@@ -1,8 +1,10 @@
 import { LngLatBounds, type GeoJSONSource, type Map } from 'maplibre-gl'
-import type { Route } from '../../api/types'
+import type { Checkpoint, Route } from '../../api/types'
+import { LEVEL_COLOR } from '../../lib/risk'
 
 const ROUTES = 'routes'
 const STOPS = 'stops'
+const CHECKPOINTS = 'checkpoints'
 export const ROUTE_LINES = 'route-lines'
 const SELECTED_CASING = 'selected-route-casing'
 const SELECTED_LINE = 'selected-route-line'
@@ -16,6 +18,7 @@ const NO_ROUTE = ''
 export function addRouteLayers(map: Map) {
   map.addSource(ROUTES, { type: 'geojson', data: EMPTY })
   map.addSource(STOPS, { type: 'geojson', data: EMPTY })
+  map.addSource(CHECKPOINTS, { type: 'geojson', data: EMPTY })
 
   const round = { 'line-join': 'round', 'line-cap': 'round' } as const
   map.addLayer({
@@ -50,6 +53,17 @@ export function addRouteLayers(map: Map) {
       'circle-stroke-width': 3,
     },
   })
+  map.addLayer({
+    id: CHECKPOINTS,
+    type: 'circle',
+    source: CHECKPOINTS,
+    paint: {
+      'circle-radius': 5,
+      'circle-color': ['get', 'color'],
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 1.5,
+    },
+  })
   selectRoute(map, NO_ROUTE)
 }
 
@@ -81,6 +95,17 @@ export function showRoutes(map: Map, routes: Route[], animate: boolean) {
   const bounds = new LngLatBounds()
   for (const route of routes) for (const point of route.geometry) bounds.extend(point)
   map.fitBounds(bounds, { padding: 56, animate })
+}
+
+export function showCheckpoints(map: Map, checkpoints: Checkpoint[]) {
+  source(map, CHECKPOINTS).setData({
+    type: 'FeatureCollection',
+    features: checkpoints.map((checkpoint) => ({
+      type: 'Feature',
+      properties: { color: LEVEL_COLOR[checkpoint.level] },
+      geometry: { type: 'Point', coordinates: [checkpoint.lon, checkpoint.lat] },
+    })),
+  })
 }
 
 export function selectRoute(map: Map, routeId: string | undefined) {

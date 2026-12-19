@@ -2,14 +2,21 @@ import { Map, setWorkerUrl, type MapLayerMouseEvent } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { useEffect, useRef, useState } from 'react'
-import type { Route } from '../../api/types'
-import { addRouteLayers, ROUTE_LINES, selectRoute, showRoutes } from './routeLayers'
+import type { Checkpoint, Route } from '../../api/types'
+import {
+  addRouteLayers,
+  ROUTE_LINES,
+  selectRoute,
+  showCheckpoints,
+  showRoutes,
+} from './routeLayers'
 
 // MapLibre 6 cannot locate its own worker file inside a bundle.
 setWorkerUrl(workerUrl)
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
 const CONTIGUOUS_US: [number, number, number, number] = [-125, 24, -66, 50]
+const NO_CHECKPOINTS: Checkpoint[] = []
 
 type Props = {
   routes: Route[]
@@ -46,9 +53,12 @@ export function MapView({ routes, selectedId, onSelect, busy }: Props) {
     showRoutes(map, routes, !reduceMotion)
   }, [map, routes])
 
+  const checkpoints = routes.find((route) => route.id === selectedId)?.checkpoints ?? NO_CHECKPOINTS
   useEffect(() => {
-    if (map !== null) selectRoute(map, selectedId)
-  }, [map, selectedId])
+    if (map === null) return
+    selectRoute(map, selectedId)
+    showCheckpoints(map, checkpoints)
+  }, [map, selectedId, checkpoints])
 
   useEffect(() => {
     if (map === null) return
