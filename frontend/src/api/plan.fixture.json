@@ -1,0 +1,143 @@
+{
+  "depart_at": "2026-12-20T12:10:00Z",
+  "interval_mi": 25,
+  "load_lb": 40000,
+  "recommended_route_id": "r1",
+  "recommendation_reason": "Same risk as the next best route, with the shorter drive.",
+  "warnings": [],
+  "routes": [
+    {
+      "id": "r1",
+      "label": "via I 94",
+      "rank": 1,
+      "status": "ok",
+      "distance_mi": 92.3,
+      "duration_s": 5557,
+      "arrive_at": "2026-12-20T13:42:36.726000Z",
+      "geometry": [
+        [-87.62435, 41.87561],
+        [-87.62433, 41.87445],
+        [-87.9091, 43.03864]
+      ],
+      "miles_by_level": {
+        "low": 92.3,
+        "moderate": 0.0,
+        "high": 0.0,
+        "severe": 0.0,
+        "no_travel": 0.0,
+        "unknown": 0.0
+      },
+      "avg_risk": 0.0,
+      "worst_level": "low",
+      "segments": [
+        {
+          "from_mi": 0.0,
+          "to_mi": 92.3,
+          "level": "low"
+        }
+      ],
+      "checkpoints": [
+        {
+          "index": 0,
+          "mile": 0.0,
+          "lat": 41.87561,
+          "lon": -87.62435,
+          "eta": "2026-12-20T12:10:00Z",
+          "wind_mph": 7.3,
+          "gust_mph": 15.0,
+          "rain_in_hr": 0.0,
+          "snow_in_hr": 0.0,
+          "level": "low",
+          "cause": "none",
+          "owned_miles": 12.5
+        },
+        {
+          "index": 1,
+          "mile": 25.0,
+          "lat": 42.14443,
+          "lon": -87.82617,
+          "eta": "2026-12-20T12:37:48.174305Z",
+          "wind_mph": 6.8,
+          "gust_mph": 16.1,
+          "rain_in_hr": 0.0,
+          "snow_in_hr": 0.0,
+          "level": "low",
+          "cause": "none",
+          "owned_miles": 25.0
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "label": "via US 41",
+      "rank": 2,
+      "status": "ok",
+      "distance_mi": 89.1,
+      "duration_s": 5866,
+      "arrive_at": "2026-12-20T13:47:46.443000Z",
+      "geometry": [
+        [-87.62435, 41.87561],
+        [-87.62433, 41.87445],
+        [-87.9091, 43.03864]
+      ],
+      "miles_by_level": {
+        "low": 89.1,
+        "moderate": 0.0,
+        "high": 0.0,
+        "severe": 0.0,
+        "no_travel": 0.0,
+        "unknown": 0.0
+      },
+      "avg_risk": 0.0,
+      "worst_level": "low",
+      "segments": [
+        {
+          "from_mi": 0.0,
+          "to_mi": 89.1,
+          "level": "low"
+        }
+      ],
+      "checkpoints": [
+        {
+          "index": 0,
+          "mile": 0.0,
+          "lat": 41.87561,
+          "lon": -87.62435,
+          "eta": "2026-12-20T12:10:00Z",
+          "wind_mph": 7.3,
+          "gust_mph": 15.0,
+          "rain_in_hr": 0.0,
+          "snow_in_hr": 0.0,
+          "level": "low",
+          "cause": "none",
+          "owned_miles": 12.5
+        },
+        {
+          "index": 1,
+          "mile": 25.0,
+          "lat": 42.16595,
+          "lon": -87.8116,
+          "eta": "2026-12-20T12:38:31.727983Z",
+          "wind_mph": 8.8,
+          "gust_mph": 18.3,
+          "rain_in_hr": 0.0,
+          "snow_in_hr": 0.0,
+          "level": "low",
+          "cause": "none",
+          "owned_miles": 25.0
+        }
+      ]
+    }
+  ],
+  "heatmap": {
+    "start": "2026-12-20T12:00:00Z",
+    "hours": 49,
+    "cell_deg": 0.25,
+    "cells": [
+      [-88.125, 41.375],
+      [-87.875, 41.375],
+      [-87.875, 42.375]
+    ],
+    "risk": "DQ4NDA4NEBEJFhUJFhcMGRsQHB0SHRsTGxcTFBEREA4OEQ4MEA4NERAPEBEPDg4NDQ0ODg0PDQwPDAsODQoNDQkMCQcKBwcICgkGCwoEDAsEDg0GEQ8JExANExEPExAOEQ8PEQ8REhITFBQWFRUXFhYXFxYXGBgXGBgVGBgUFxcSGBgSGxsVHB4WHh8XHh8ZHR4a"
+  }
+}

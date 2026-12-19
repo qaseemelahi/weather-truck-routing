@@ -1,5 +1,5 @@
-import type { Level } from '../../api/types'
-import { LEVEL_COLOR, LEVEL_LABEL } from '../../lib/risk'
+import type { Level } from '../api/types'
+import { LEVEL_COLOR, LEVEL_LABEL } from '../lib/risk'
 
 export function LevelChip({ level }: { level: Level }) {
   return (

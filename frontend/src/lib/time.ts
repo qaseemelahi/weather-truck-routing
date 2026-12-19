@@ -33,3 +33,26 @@ const eta = new Intl.DateTimeFormat(undefined, {
 export function formatEta(iso: string): string {
   return eta.format(new Date(iso))
 }
+
+const HOUR_MS = 60 * MINUTE_MS
+
+export function timeAtHour(startIso: string, hour: number): Date {
+  return new Date(new Date(startIso).getTime() + hour * HOUR_MS)
+}
+
+const forecastHour = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  timeZoneName: 'short',
+})
+
+export function formatForecastHour(startIso: string, hour: number): string {
+  return forecastHour.format(timeAtHour(startIso, hour))
+}
+
+export function hoursLater(hours: number): string {
+  if (hours === 0) return 'departure hour'
+  return hours === 1 ? '1 hour later' : `${hours} hours later`
+}

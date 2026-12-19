@@ -1,15 +1,8 @@
 import type { Checkpoint } from '../../api/types'
+import { LevelChip } from '../../components/LevelChip'
+import { formatPrecipitation, formatTenths, formatWind } from '../../lib/format'
 import { CAUSE_LABEL } from '../../lib/risk'
 import { formatEta } from '../../lib/time'
-import { LevelChip } from './LevelChip'
-
-const mile = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
-const wind = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
-const perHour = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 })
-
-function reading(value: number | null, format: Intl.NumberFormat): string {
-  return value === null ? 'n/a' : format.format(value)
-}
 
 export function CheckpointList({ checkpoints }: { checkpoints: Checkpoint[] }) {
   return (
@@ -41,11 +34,11 @@ export function CheckpointList({ checkpoints }: { checkpoints: Checkpoint[] }) {
         <tbody>
           {checkpoints.map((checkpoint) => (
             <tr key={checkpoint.index} className="border-t border-line">
-              <td className="py-1 pr-2">{mile.format(checkpoint.mile)}</td>
+              <td className="py-1 pr-2">{formatTenths(checkpoint.mile)}</td>
               <td className="py-1 pr-2 whitespace-nowrap">{formatEta(checkpoint.eta)}</td>
-              <td className="py-1 pr-2">{reading(checkpoint.wind_mph, wind)}</td>
-              <td className="py-1 pr-2">{reading(checkpoint.rain_in_hr, perHour)}</td>
-              <td className="py-1 pr-2">{reading(checkpoint.snow_in_hr, perHour)}</td>
+              <td className="py-1 pr-2">{formatWind(checkpoint.wind_mph)}</td>
+              <td className="py-1 pr-2">{formatPrecipitation(checkpoint.rain_in_hr)}</td>
+              <td className="py-1 pr-2">{formatPrecipitation(checkpoint.snow_in_hr)}</td>
               <td className="py-1">
                 <LevelChip level={checkpoint.level} />
                 {CAUSE_LABEL[checkpoint.cause] !== null ? (

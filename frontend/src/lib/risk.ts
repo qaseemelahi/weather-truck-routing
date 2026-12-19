@@ -25,3 +25,11 @@ export const CAUSE_LABEL: Record<Cause, string | null> = {
   load_rule: 'load rule',
   none: null,
 }
+
+export const RISK_ORDER = ['low', 'moderate', 'high', 'severe', 'no_travel'] as const
+
+/** A forecast gust below the wind speed says nothing, so only a larger one is returned. */
+export function gustAbove(windMph: number | null, gustMph: number | null): number | null {
+  if (windMph === null || gustMph === null) return null
+  return gustMph > windMph ? gustMph : null
+}
