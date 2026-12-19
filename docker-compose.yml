@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    # A plan can take up to about 26 seconds; Docker would otherwise stop it after 10.
+    stop_grace_period: 30s
+    env_file: .env
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8000"
+    volumes:
+      # The image sets CACHE_DIR to this folder. Forecasts kept here outlive a redeploy.
+      - forecasts:/var/cache/weather-truck-routing
+
+volumes:
+  forecasts:
