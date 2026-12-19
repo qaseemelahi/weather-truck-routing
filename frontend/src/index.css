@@ -12,6 +12,7 @@
   --color-warn: #7a4d00;
   --color-warn-soft: #fff4d6;
   --color-danger: #9b1c1c;
+  --color-danger-soft: #fdecec;
   --radius-ui: 8px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -39,6 +40,21 @@ body {
 
 .press:active {
   transform: scale(0.97);
+}
+
+.maplibregl-popup-content {
+  border-radius: var(--radius-ui);
+  padding: 10px 12px;
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  box-shadow: 0 2px 10px rgb(22 32 27 / 0.18);
+}
+
+.maplibregl-popup-close-button {
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  color: var(--color-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

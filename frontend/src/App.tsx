@@ -6,6 +6,8 @@ import { TripForm } from './features/form/TripForm'
 import { MapView } from './features/map/MapView'
 import { CheckpointList } from './features/routes/CheckpointList'
 import { RouteCards, RouteCardsLoading } from './features/routes/RouteCards'
+import { ForecastPanel } from './features/timeline/ForecastPanel'
+import { useHour } from './state/hour'
 
 const NO_ROUTES: Route[] = []
 const PLAN_KEY = ['plan']
@@ -24,6 +26,7 @@ export default function App() {
     // `plan.isPending` is still false for a second click in the same tick.
     if (queryClient.isMutating({ mutationKey: PLAN_KEY }) > 0) return
     setPickedId(undefined)
+    useHour.getState().setHour(0)
     plan.mutate(trip)
   }
 
@@ -55,13 +58,15 @@ export default function App() {
         ) : null}
         {selected !== undefined ? <CheckpointList checkpoints={selected.checkpoints} /> : null}
       </aside>
-      <main className="h-[45dvh] md:h-full md:flex-1">
+      <main className="relative h-[55dvh] md:h-full md:flex-1">
         <MapView
           routes={routes}
+          heatmap={plan.data?.heatmap}
           selectedId={selectedId}
           onSelect={setPickedId}
           busy={plan.isPending}
         />
+        {plan.data !== undefined ? <ForecastPanel heatmap={plan.data.heatmap} /> : null}
       </main>
     </div>
   )

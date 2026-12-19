@@ -1,31 +1,33 @@
-import { Map, setWorkerUrl, type MapLayerMouseEvent } from 'maplibre-gl'
+import { AttributionControl, Map, setWorkerUrl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { useEffect, useRef, useState } from 'react'
-import type { Checkpoint, Route } from '../../api/types'
-import {
-  addRouteLayers,
-  ROUTE_LINES,
-  selectRoute,
-  showCheckpoints,
-  showRoutes,
-} from './routeLayers'
+import type { Heatmap, Route } from '../../api/types'
+import { timeAtHour } from '../../lib/time'
+import { truckPosition } from '../../lib/truck'
+import { useHour } from '../../state/hour'
+import { CheckpointPopup } from './CheckpointPopup'
+import { showHeatmap } from './heatmapLayer'
+import { MapPopup } from './MapPopup'
+import { addRouteLayers, selectRoute, showRoutes, showTruck } from './routeLayers'
+import { RouteSummary } from './RouteSummary'
+import { useMapPointer } from './useMapPointer'
 
 // MapLibre 6 cannot locate its own worker file inside a bundle.
 setWorkerUrl(workerUrl)
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
 const CONTIGUOUS_US: [number, number, number, number] = [-125, 24, -66, 50]
-const NO_CHECKPOINTS: Checkpoint[] = []
 
 type Props = {
   routes: Route[]
+  heatmap: Heatmap | undefined
   selectedId: string | undefined
   onSelect: (routeId: string) => void
   busy: boolean
 }
 
-export function MapView({ routes, selectedId, onSelect, busy }: Props) {
+export function MapView({ routes, heatmap, selectedId, onSelect, busy }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<Map | null>(null)
 
@@ -36,7 +38,10 @@ export function MapView({ routes, selectedId, onSelect, busy }: Props) {
       bounds: CONTIGUOUS_US,
       dragRotate: false,
       pitchWithRotate: false,
+      attributionControl: false,
     })
+    // The forecast panel covers the bottom of the map, where the credits normally sit.
+    created.addControl(new AttributionControl({ compact: true }), 'top-right')
     created.once('load', () => {
       addRouteLayers(created)
       setMap(created)
@@ -53,34 +58,57 @@ export function MapView({ routes, selectedId, onSelect, busy }: Props) {
     showRoutes(map, routes, !reduceMotion)
   }, [map, routes])
 
-  const checkpoints = routes.find((route) => route.id === selectedId)?.checkpoints ?? NO_CHECKPOINTS
   useEffect(() => {
     if (map === null) return
     selectRoute(map, selectedId)
-    showCheckpoints(map, checkpoints)
-  }, [map, selectedId, checkpoints])
+  }, [map, selectedId])
 
   useEffect(() => {
     if (map === null) return
-    const pick = (event: MapLayerMouseEvent) => {
-      const routeId: unknown = event.features?.[0]?.properties.id
-      if (typeof routeId === 'string') onSelect(routeId)
+    const paint = showHeatmap(map, heatmap)
+    let frame = 0
+    const paintCurrentHour = () => {
+      frame = 0
+      paint(useHour.getState().hour)
     }
-    const point = () => (map.getCanvas().style.cursor = 'pointer')
-    const unpoint = () => (map.getCanvas().style.cursor = '')
-    map.on('click', ROUTE_LINES, pick)
-    map.on('mouseenter', ROUTE_LINES, point)
-    map.on('mouseleave', ROUTE_LINES, unpoint)
+    paintCurrentHour()
+    // However often the slider moves, the heatmap is redrawn once per frame.
+    const unsubscribe = useHour.subscribe(() => {
+      if (frame === 0) frame = requestAnimationFrame(paintCurrentHour)
+    })
     return () => {
-      map.off('click', ROUTE_LINES, pick)
-      map.off('mouseenter', ROUTE_LINES, point)
-      map.off('mouseleave', ROUTE_LINES, unpoint)
+      unsubscribe()
+      cancelAnimationFrame(frame)
     }
-  }, [map, onSelect])
+  }, [map, heatmap])
+
+  const selected = routes.find((route) => route.id === selectedId)
+  const start = heatmap?.start
+  useEffect(() => {
+    if (map === null) return
+    const placeTruck = () => {
+      const at = start && timeAtHour(start, useHour.getState().hour).getTime()
+      showTruck(map, selected && at ? truckPosition(selected, at) : undefined)
+    }
+    placeTruck()
+    return useHour.subscribe(placeTruck)
+  }, [map, selected, start])
+
+  const { openCheckpoint, hovered, close } = useMapPointer(map, routes, selectedId, onSelect)
 
   return (
     <section aria-label="Map of the routes" className="relative h-full w-full">
       <div ref={container} className="h-full w-full" />
+      {map !== null && openCheckpoint !== null ? (
+        <MapPopup map={map} at={[openCheckpoint.lon, openCheckpoint.lat]} onClose={close}>
+          <CheckpointPopup checkpoint={openCheckpoint} />
+        </MapPopup>
+      ) : null}
+      {map !== null && hovered !== null ? (
+        <MapPopup map={map} at={hovered.at} followsPointer>
+          <RouteSummary route={hovered.route} />
+        </MapPopup>
+      ) : null}
       {busy ? (
         <div className="absolute inset-0 grid place-items-center bg-white/60" role="status">
           <p className="rounded-ui bg-surface px-4 py-2 text-sm font-medium shadow">
