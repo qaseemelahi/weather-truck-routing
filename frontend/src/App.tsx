@@ -1,0 +1,63 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { ApiError, fetchPlan } from './api/client'
+import type { Route, TripRequest } from './api/types'
+import { TripForm } from './features/form/TripForm'
+import { MapView } from './features/map/MapView'
+import { RouteCards, RouteCardsLoading } from './features/routes/RouteCards'
+
+const NO_ROUTES: Route[] = []
+const PLAN_KEY = ['plan']
+
+export default function App() {
+  const [pickedId, setPickedId] = useState<string>()
+  const queryClient = useQueryClient()
+  const plan = useMutation({ mutationKey: PLAN_KEY, mutationFn: fetchPlan })
+
+  const routes = plan.data?.routes ?? NO_ROUTES
+  const selectedId = routes.find((route) => route.id === pickedId)?.id ?? routes.at(0)?.id
+  const fieldError = plan.error instanceof ApiError && plan.error.field !== null ? plan.error : null
+
+  function submit(trip: TripRequest) {
+    // `plan.isPending` is still false for a second click in the same tick.
+    if (queryClient.isMutating({ mutationKey: PLAN_KEY }) > 0) return
+    setPickedId(undefined)
+    plan.mutate(trip)
+  }
+
+  return (
+    <div className="flex h-full flex-col-reverse md:flex-row">
+      <aside className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto border-line bg-canvas p-4 md:w-[400px] md:flex-none md:border-r">
+        <header>
+          <h1 className="text-lg font-semibold">Truck route planner</h1>
+          <p className="text-sm text-muted">Compare up to three truck routes for one trip.</p>
+        </header>
+        <TripForm onSubmit={submit} busy={plan.isPending} serverError={fieldError} />
+        {plan.isPending ? <RouteCardsLoading /> : null}
+        {plan.isError && fieldError === null ? (
+          <div role="alert" className="rounded-ui border border-danger/30 bg-surface p-3">
+            <p className="text-sm text-danger">{plan.error.message}</p>
+            <button
+              type="button"
+              onClick={() => submit(plan.variables)}
+              className="press mt-2 rounded-ui border border-line px-3 py-1.5 text-sm font-medium"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+        {plan.data !== undefined ? (
+          <RouteCards plan={plan.data} selectedId={selectedId} onSelect={setPickedId} />
+        ) : null}
+      </aside>
+      <main className="h-[45dvh] md:h-full md:flex-1">
+        <MapView
+          routes={routes}
+          selectedId={selectedId}
+          onSelect={setPickedId}
+          busy={plan.isPending}
+        />
+      </main>
+    </div>
+  )
+}
