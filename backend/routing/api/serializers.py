@@ -7,7 +7,7 @@ from routing.domain.geo import haversine_miles
 
 MAX_LOAD_LB = 80_000
 INTERVALS_MI = (10, 25, 50)
-FORECAST_DAYS = 14
+DEPARTURE_WINDOW_DAYS = 14
 SAME_PLACE_MI = 1.0
 CLOCK_SKEW_GRACE = timedelta(hours=1)
 
@@ -29,9 +29,10 @@ class PlanRequestSerializer(serializers.Serializer):
         now = timezone.now()
         if depart_at < now - CLOCK_SKEW_GRACE:
             raise serializers.ValidationError("Departure is in the past.", code="too_early")
-        if depart_at > now + timedelta(days=FORECAST_DAYS):
+        if depart_at > now + timedelta(days=DEPARTURE_WINDOW_DAYS):
             raise serializers.ValidationError(
-                f"Departure must be within the next {FORECAST_DAYS} days, where a forecast exists.",
+                f"Departure must be within the next {DEPARTURE_WINDOW_DAYS} days, "
+                "where a forecast exists.",
                 code="too_late",
             )
         return depart_at

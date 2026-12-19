@@ -1,34 +1,85 @@
+import math
 import time
 from datetime import datetime, timedelta
+from itertools import groupby
+
+from django.core.cache import cache
 
 from routing.domain.geo import simplify
+from routing.domain.ranking import no_recommendation, reason, rounded_miles, sort_key
+from routing.domain.risk import Level
 from routing.domain.route import Point, Route
 from routing.providers import valhalla
-from routing.providers.errors import ProviderError
+from routing.providers.errors import NoRouteError, ProviderError
 from routing.services import alternatives
+from routing.services.scoring import ScoredCheckpoint, ScoredRoute, score_routes
 
 EMPTY_TRUCK_LB = 33_000
 MAX_GROSS_LB = 80_000
 KG_PER_LB = 0.45359237
 PLAN_DEADLINE_S = 20
-MAIN_CALL_TIMEOUT_S = 15
+ROUTING_BUDGET_S = 14
+MAIN_CALL_TIMEOUT_S = 10
 DETOUR_CALL_TIMEOUT_S = 6
+MIN_WEATHER_TIMEOUT_S = 5
+CACHE_SECONDS = 10 * 60
 GEOMETRY_TOLERANCE_MI = 0.0125
 
 
 def build_plan(
     origin: Point, destination: Point, depart_at: datetime, load_lb: int, interval_mi: int
 ) -> dict:
-    deadline = time.monotonic() + PLAN_DEADLINE_S
+    """Routes and plans are cached apart, so a retry after a weather failure or a change of
+    checkpoint spacing does not ask the router again."""
+    started = time.monotonic()
+    deadline = started + PLAN_DEADLINE_S
+    trip = f"{origin[0]},{origin[1]};{destination[0]},{destination[1]}"
+    routes_key = f"routes:{trip};{depart_at.timestamp()};{load_lb}"
+    plan_key = f"plan:{routes_key};{interval_mi}"
+    plan = cache.get(plan_key)
+    if plan is not None:
+        return plan
+
+    routes = cache.get(routes_key)
+    in_time = True
+    if routes is None:
+        routing_deadline = started + ROUTING_BUDGET_S
+        routes, detours_answered = _distinct_routes(origin, destination, load_lb, routing_deadline)
+        # A set cut short by the deadline or a failed call is not kept: the next request may
+        # find all three.
+        in_time = len(routes) == alternatives.WANTED_ROUTES or (
+            detours_answered and time.monotonic() < routing_deadline
+        )
+        if in_time:
+            cache.set(routes_key, routes, CACHE_SECONDS)
+
+    weather_timeout_s = max(MIN_WEATHER_TIMEOUT_S, deadline - time.monotonic())
+    scored = score_routes(
+        routes, _labels(routes), depart_at, load_lb, interval_mi, weather_timeout_s
+    )
+    plan = _plan_body(scored, depart_at, load_lb, interval_mi)
+    if in_time:
+        cache.set(plan_key, plan, CACHE_SECONDS)
+    return plan
+
+
+def _distinct_routes(
+    origin: Point, destination: Point, load_lb: int, deadline: float
+) -> tuple[list[Route], bool]:
     # The router is given the gross weight, capped at the US legal maximum.
     weight_kg = min(load_lb + EMPTY_TRUCK_LB, MAX_GROSS_LB) * KG_PER_LB
+
+    failed_detours = []
 
     def fetch_via(via: Point) -> Route | None:
         try:
             return valhalla.fetch_routes(
                 origin, destination, weight_kg, DETOUR_CALL_TIMEOUT_S, via=via
             )[0]
-        except ProviderError:
+        except NoRouteError:
+            return None
+        except ProviderError as error:
+            failed_detours.append(error)
             return None
 
     routes = alternatives.fill_with_detours(
@@ -38,24 +89,31 @@ def build_plan(
         fetch_via,
         deadline,
     )
-    routes.sort(key=lambda route: route.total_seconds)
+    return sorted(routes, key=lambda route: route.total_seconds), not failed_detours
 
+
+def _plan_body(
+    scored: list[ScoredRoute], depart_at: datetime, load_lb: int, interval_mi: int
+) -> dict:
     warnings = []
-    if len(routes) < alternatives.WANTED_ROUTES:
-        noun = "route" if len(routes) == 1 else "routes"
-        warnings.append(f"Only {len(routes)} distinct {noun} found for this trip.")
+    if len(scored) < alternatives.WANTED_ROUTES:
+        noun = "route" if len(scored) == 1 else "routes"
+        warnings.append(f"Only {len(scored)} distinct {noun} found for this trip.")
+
+    best_first = sorted(scored, key=lambda route: sort_key(route.summary))
+    summaries = [route.summary for route in best_first]
+    not_recommended = no_recommendation(summaries)
+    if not_recommended:
+        warnings.append(not_recommended)
 
     return {
         "depart_at": depart_at,
         "interval_mi": interval_mi,
         "load_lb": load_lb,
-        "recommended_route_id": None,
-        "recommendation_reason": None,
+        "recommended_route_id": None if not_recommended else best_first[0].id,
+        "recommendation_reason": None if not_recommended else reason(summaries),
         "warnings": warnings,
-        "routes": [
-            _route_summary(f"r{number}", label, route, depart_at)
-            for number, (label, route) in enumerate(zip(_labels(routes), routes, strict=True), 1)
-        ],
+        "routes": [_route_body(rank, route, depart_at) for rank, route in enumerate(best_first, 1)],
         "heatmap": None,
     }
 
@@ -71,30 +129,69 @@ def _labels(routes: list[Route]) -> list[str]:
     return labels
 
 
-def _route_summary(route_id: str, label: str, route: Route, depart_at: datetime) -> dict:
-    distance_mi = round(route.total_miles, 1)
+def _route_body(rank: int, scored: ScoredRoute, depart_at: datetime) -> dict:
+    route, summary = scored.route, scored.summary
+    miles_by_level = {_level_name(level): rounded_miles(summary, level) for level in Level}
+    miles_by_level["unknown"] = round(summary.unknown_miles, 1)
     return {
-        "id": route_id,
-        "label": label,
-        "rank": None,
-        "status": "ok",
-        "distance_mi": distance_mi,
+        "id": scored.id,
+        "label": scored.label,
+        "rank": rank,
+        "status": "no_travel" if summary.has_no_travel else "ok",
+        "distance_mi": round(route.total_miles, 1),
         "duration_s": round(route.total_seconds),
         "arrive_at": depart_at + timedelta(seconds=route.total_seconds),
         "geometry": [
             [round(lon, 5), round(lat, 5)]
             for lat, lon in simplify(route.points, GEOMETRY_TOLERANCE_MI)
         ],
-        "miles_by_level": {
-            "low": 0,
-            "moderate": 0,
-            "high": 0,
-            "severe": 0,
-            "no_travel": 0,
-            "unknown": distance_mi,
-        },
-        "avg_risk": None,
-        "worst_level": "unknown",
-        "segments": [{"from_mi": 0, "to_mi": distance_mi, "level": "unknown"}],
-        "checkpoints": [],
+        "miles_by_level": miles_by_level,
+        "avg_risk": None if summary.avg_risk is None else round(summary.avg_risk, 2),
+        "worst_level": _level_name(summary.worst_level),
+        "segments": _segments(scored.checkpoints),
+        "checkpoints": [
+            _checkpoint_body(index, stop, depart_at)
+            for index, stop in enumerate(scored.checkpoints)
+        ],
     }
+
+
+def _checkpoint_body(index: int, scored: ScoredCheckpoint, depart_at: datetime) -> dict:
+    stop, found = scored.checkpoint, scored.conditions
+    return {
+        "index": index,
+        "mile": round(stop.mile, 1),
+        "lat": round(stop.point[0], 5),
+        "lon": round(stop.point[1], 5),
+        "eta": depart_at + timedelta(seconds=stop.seconds),
+        "wind_mph": _cut_to_tenth(found.wind_mph),
+        "gust_mph": found.gust_mph,
+        "rain_in_hr": found.rain_in_hr,
+        "snow_in_hr": found.snow_in_hr,
+        "level": _level_name(scored.level),
+        "cause": scored.cause,
+        "owned_miles": round(stop.owned_miles, 2),
+    }
+
+
+def _cut_to_tenth(wind_mph: float | None) -> float | None:
+    """The exact wind is scored. Cutting, not rounding, keeps 24.96 mph from reading 25.0
+    next to a level that starts at 25."""
+    return None if wind_mph is None else math.floor(wind_mph * 10) / 10
+
+
+def _level_name(level: Level | None) -> str:
+    return "unknown" if level is None else level.name.lower()
+
+
+def _segments(checkpoints: list[ScoredCheckpoint]) -> list[dict]:
+    """Stretches of the route at one level, made of the miles each checkpoint owns."""
+    segments = []
+    from_mi = 0.0
+    for level, stretch in groupby(checkpoints, key=lambda stop: stop.level):
+        to_mi = from_mi + sum(stop.checkpoint.owned_miles for stop in stretch)
+        segments.append(
+            {"from_mi": round(from_mi, 1), "to_mi": round(to_mi, 1), "level": _level_name(level)}
+        )
+        from_mi = to_mi
+    return segments

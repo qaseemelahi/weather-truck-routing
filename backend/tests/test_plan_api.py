@@ -2,41 +2,20 @@ from datetime import timedelta
 
 import pytest
 from django.utils import timezone
-from rest_framework.test import APIClient
 
 from routing.domain.route import Route
 from routing.providers import valhalla
 from routing.providers.errors import NoRouteError, ProviderError
+from tests.plans import client, trip
 from tests.routes import eastbound
 
-client = APIClient()
-
-
-def trip(**changes) -> dict:
-    return {
-        "origin": {"label": "Start", "lat": 40.0, "lon": -90.0},
-        "destination": {"label": "End", "lat": 40.0, "lon": -89.0},
-        "depart_at": (timezone.now() + timedelta(hours=1)).isoformat(),
-        "load_lb": 42000,
-        "interval_mi": 25,
-        **changes,
-    }
+pytestmark = pytest.mark.usefixtures("calm_weather")
 
 
 def without(field: str) -> dict:
     body = trip()
     del body[field]
     return body
-
-
-@pytest.fixture
-def three_routes(monkeypatch):
-    routes = [
-        eastbound(40.0, seconds=4000),
-        eastbound(40.2, seconds=3600),
-        eastbound(40.4, seconds=5000),
-    ]
-    monkeypatch.setattr(valhalla, "fetch_routes", lambda *args, **kwargs: routes)
 
 
 @pytest.mark.parametrize(
@@ -86,30 +65,6 @@ def test_values_on_the_allowed_edges_are_accepted(three_routes, changes):
     response = client.post("/api/plan", trip(**changes), format="json")
 
     assert response.status_code == 200
-
-
-def test_plan_lists_routes_fastest_first_with_arrival_times(three_routes):
-    body = trip()
-
-    plan = client.post("/api/plan", body, format="json").json()
-
-    assert [route["id"] for route in plan["routes"]] == ["r1", "r2", "r3"]
-    assert [route["duration_s"] for route in plan["routes"]] == [3600, 4000, 5000]
-    assert plan["routes"][0]["geometry"][0] == [-90.0, 40.2]
-    depart_at = timezone.datetime.fromisoformat(body["depart_at"])
-    arrive_at = timezone.datetime.fromisoformat(plan["routes"][0]["arrive_at"])
-    assert arrive_at - depart_at == timedelta(hours=1)
-    assert plan["warnings"] == []
-
-
-def test_unscored_weather_is_reported_as_unknown_not_calm(three_routes):
-    plan = client.post("/api/plan", trip(), format="json").json()
-
-    route = plan["routes"][0]
-    assert plan["recommended_route_id"] is None
-    assert route["worst_level"] == "unknown"
-    assert route["miles_by_level"]["unknown"] == route["distance_mi"]
-    assert route["miles_by_level"]["low"] == 0
 
 
 def test_plan_warns_when_fewer_than_three_routes_exist(monkeypatch):
