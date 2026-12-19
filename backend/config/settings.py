@@ -1,11 +1,24 @@
 import os
+import secrets
+import tempfile
+from pathlib import Path
 
 DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
-ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
-CORS_ALLOWED_ORIGINS = os.environ.get("CORS_ALLOWED_ORIGINS", "http://localhost:5173").split(",")
+# Nothing here is signed (no sessions, cookies or tokens), so a key made at start is enough
+# until something is.
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or secrets.token_urlsafe(50)
+
+
+def _listed(name: str, default: str) -> list[str]:
+    return [entry.strip() for entry in os.environ.get(name, default).split(",") if entry.strip()]
+
+
+ALLOWED_HOSTS = _listed("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+CORS_ALLOWED_ORIGINS = _listed("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
 
 INSTALLED_APPS = ["corsheaders", "rest_framework"]
 MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.gzip.GZipMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -14,11 +27,13 @@ ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASES = {}
-# One long plan keeps a forecast for about 350 places; the default limit is 300 entries.
+# Files, so forecasts outlive a restart and are shared by the workers.
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "OPTIONS": {"MAX_ENTRIES": 10_000},
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": os.environ.get("CACHE_DIR")
+        or Path(tempfile.gettempdir()) / "weather-truck-routing-cache",
+        "OPTIONS": {"MAX_ENTRIES": 2_000},
     }
 }
 
