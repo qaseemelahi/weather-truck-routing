@@ -1,4 +1,3 @@
-import math
 from dataclasses import dataclass
 
 HOUR_S = 3600
@@ -30,10 +29,18 @@ class Conditions:
 
 def conditions_at(forecast: Forecast, at: float) -> Conditions:
     """`at` is unix seconds. A reading the forecast does not have is None."""
-    hours = (at - forecast.start) / HOUR_S
-    hour_ending = math.ceil(hours)
+    # Whole hours and the seconds past them, so the wind between two hours comes out the same
+    # whichever hour the forecast starts at.
+    whole, past_s = divmod(at - forecast.start, HOUR_S)
+    before = int(whole)
+    hour_ending = before + (past_s > 0)
+    earlier, later = _reading(forecast.wind_mph, before), _reading(forecast.wind_mph, hour_ending)
     return Conditions(
-        wind_mph=_between_hours(forecast.wind_mph, hours),
+        wind_mph=(
+            None
+            if earlier is None or later is None
+            else earlier + (later - earlier) * (past_s / HOUR_S)
+        ),
         gust_mph=_reading(forecast.gust_mph, hour_ending),
         rain_in_hr=_reading(forecast.rain_in_hr, hour_ending),
         snow_in_hr=_reading(forecast.snow_in_hr, hour_ending),
@@ -42,11 +49,3 @@ def conditions_at(forecast: Forecast, at: float) -> Conditions:
 
 def _reading(series: Series, hour: int) -> float | None:
     return series[hour] if 0 <= hour < len(series) else None
-
-
-def _between_hours(series: Series, hours: float) -> float | None:
-    before = math.floor(hours)
-    earlier, later = _reading(series, before), _reading(series, math.ceil(hours))
-    if earlier is None or later is None:
-        return None
-    return earlier + (later - earlier) * (hours - before)
